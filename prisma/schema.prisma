@@ -1,0 +1,117 @@
+// Supabase / PostgreSQL-ready Prisma schema for PRESBITE
+// Active local runtime uses Node.js built-in SQLite (lib/db.ts) with matching models.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   String             @id @default(cuid())
+  fullName             String
+  email                String             @unique
+  passwordHash         String
+  completedOrders      Int                @default(0)
+  availableVouchers    Int                @default(0)
+  defaultPayment       String             @default("QRIS")
+  notificationsEnabled Boolean            @default(true)
+  favorites            String[]           @default([])
+  createdAt            DateTime           @default(now())
+  orders               Order[]
+  vouchers             Voucher[]
+  redemptions          RedemptionRecord[]
+}
+
+model Stall {
+  id           String     @id
+  name         String
+  codePrefix   String
+  isOpen       Boolean    @default(true)
+  pickupLabel  String
+  startingFrom Int
+  tagline      String
+  hours        String
+  location     String
+  prepTime     String
+  items        MenuItem[]
+  reviews      Review[]
+  orders       Order[]
+}
+
+model MenuItem {
+  id          String  @id
+  stallId     String
+  stall       Stall   @relation(fields: [stallId], references: [id])
+  name        String
+  price       Int
+  category    String
+  description String
+  popular     Boolean @default(false)
+  prepMinutes Int     @default(8)
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  stallId    String
+  stall      Stall    @relation(fields: [stallId], references: [id])
+  authorName String
+  rating     Int
+  comment    String
+  createdAt  DateTime @default(now())
+}
+
+model Order {
+  id             String      @id
+  userId         String
+  user           User        @relation(fields: [userId], references: [id])
+  stallId        String
+  stall          Stall       @relation(fields: [stallId], references: [id])
+  stallName      String
+  pickupLocation String
+  status         String      @default("Preparing")
+  paymentMethod  String
+  subtotal       Int
+  serviceFee     Int         @default(0)
+  total          Int
+  items          OrderItem[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model OrderItem {
+  id         String @id @default(cuid())
+  orderId    String
+  order      Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId String
+  name       String
+  price      Int
+  quantity   Int
+  notes      String @default("")
+}
+
+model Voucher {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  title      String   @default("Free Iced Tea")
+  milestone  Int
+  status     String   @default("available")
+  unlockedAt DateTime @default(now())
+}
+
+model RedemptionRecord {
+  id                          String   @id @default(cuid())
+  userId                      String
+  user                        User     @relation(fields: [userId], references: [id])
+  voucherId                   String
+  rewardName                  String
+  stallId                     String
+  stallName                   String
+  referenceCode               String   @unique
+  completedOrdersAtRedemption Int
+  redeemedAt                  DateTime @default(now())
+}

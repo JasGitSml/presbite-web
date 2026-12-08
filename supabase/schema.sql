@@ -1,0 +1,143 @@
+-- PRESBITE 2026 Supabase PostgreSQL Schema
+-- Additive, idempotent migration matching existing Supabase tables + app models.
+
+-- 1. Profiles
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS password_hash text,
+  ADD COLUMN IF NOT EXISTS available_vouchers integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS default_payment text NOT NULL DEFAULT 'QRIS',
+  ADD COLUMN IF NOT EXISTS favorites text[] NOT NULL DEFAULT '{}';
+
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_email_lower_idx
+  ON public.profiles (lower(email));
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+
+-- 2. Sessions
+CREATE TABLE IF NOT EXISTS public.sessions (
+  token text PRIMARY KEY,
+  profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS sessions_profile_id_idx
+  ON public.sessions (profile_id);
+
+ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
+
+-- 3. Stalls
+ALTER TABLE public.stalls
+  ADD COLUMN IF NOT EXISTS slug text,
+  ADD COLUMN IF NOT EXISTS hours text,
+  ADD COLUMN IF NOT EXISTS location text,
+  ADD COLUMN IF NOT EXISTS prep_time text,
+  ADD COLUMN IF NOT EXISTS accent_bg text;
+
+CREATE UNIQUE INDEX IF NOT EXISTS stalls_slug_idx
+  ON public.stalls (slug);
+
+ALTER TABLE public.stalls ENABLE ROW LEVEL SECURITY;
+
+-- 4. Menu items
+ALTER TABLE public.menu_items
+  ADD COLUMN IF NOT EXISTS slug text,
+  ADD COLUMN IF NOT EXISTS short_tag text,
+  ADD COLUMN IF NOT EXISTS popular boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS prep_minutes integer NOT NULL DEFAULT 8,
+  ADD COLUMN IF NOT EXISTS accent_color text,
+  ADD COLUMN IF NOT EXISTS emoji text;
+
+CREATE UNIQUE INDEX IF NOT EXISTS menu_items_slug_idx
+  ON public.menu_items (slug);
+
+CREATE INDEX IF NOT EXISTS menu_items_stall_id_idx
+  ON public.menu_items (stall_id);
+
+ALTER TABLE public.menu_items ENABLE ROW LEVEL SECURITY;
+
+-- 5. Reviews
+CREATE TABLE IF NOT EXISTS public.reviews (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  stall_id uuid NOT NULL REFERENCES public.stalls(id) ON DELETE CASCADE,
+  author_name text NOT NULL,
+  rating integer NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS reviews_stall_id_idx
+  ON public.reviews (stall_id, created_at DESC);
+
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+
+-- 6. Orders
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS order_code text,
+  ADD COLUMN IF NOT EXISTS stall_slug text,
+  ADD COLUMN IF NOT EXISTS stall_name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS pickup_location text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS subtotal integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS service_fee integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
+CREATE UNIQUE INDEX IF NOT EXISTS orders_order_code_idx
+  ON public.orders (order_code);
+
+CREATE INDEX IF NOT EXISTS orders_profile_id_created_idx
+  ON public.orders (profile_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS orders_stall_id_idx
+  ON public.orders (stall_id);
+
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+
+-- 7. Order items
+ALTER TABLE public.order_items
+  ADD COLUMN IF NOT EXISTS item_slug text;
+
+CREATE INDEX IF NOT EXISTS order_items_order_id_idx
+  ON public.order_items (order_id);
+
+CREATE INDEX IF NOT EXISTS order_items_menu_item_id_idx
+  ON public.order_items (menu_item_id);
+
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+
+-- 8. Vouchers
+ALTER TABLE public.vouchers
+  ADD COLUMN IF NOT EXISTS unlocked_at timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS redeemed_stall_name text,
+  ADD COLUMN IF NOT EXISTS completed_orders_at_redemption integer;
+
+CREATE INDEX IF NOT EXISTS vouchers_profile_status_idx
+  ON public.vouchers (profile_id, status, unlocked_at);
+
+CREATE INDEX IF NOT EXISTS vouchers_redeemed_stall_id_idx
+  ON public.vouchers (redeemed_stall_id);
+
+ALTER TABLE public.vouchers ENABLE ROW LEVEL SECURITY;
+
+-- 9. Redemptions
+CREATE TABLE IF NOT EXISTS public.redemptions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  profile_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  voucher_id uuid NOT NULL REFERENCES public.vouchers(id) ON DELETE CASCADE,
+  reward_name text NOT NULL,
+  stall_id uuid NOT NULL REFERENCES public.stalls(id),
+  stall_slug text,
+  stall_name text NOT NULL,
+  reference_code text NOT NULL UNIQUE,
+  completed_orders_at_redemption integer NOT NULL,
+  redeemed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS redemptions_profile_id_idx
+  ON public.redemptions (profile_id, redeemed_at DESC);
+
+CREATE INDEX IF NOT EXISTS redemptions_voucher_id_idx
+  ON public.redemptions (voucher_id);
+
+CREATE INDEX IF NOT EXISTS redemptions_stall_id_idx
+  ON public.redemptions (stall_id);
+
+ALTER TABLE public.redemptions ENABLE ROW LEVEL SECURITY;

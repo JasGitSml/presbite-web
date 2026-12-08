@@ -1,0 +1,222 @@
+import { FoodCategory, Order, Stall, UserProfile, Voucher } from '@/types';
+
+export const DEMO_ACCOUNT = {
+  id: 'user-ashila-putri',
+  fullName: 'Ashila Putri',
+  email: 'ashila@campus.edu',
+  password: 'CampusBite8!',
+};
+
+export const FOOD_CATEGORIES: Array<{
+  id: FoodCategory;
+  label: string;
+  emoji: string;
+}> = [
+  { id: 'Rice', label: 'Rice', emoji: '🍚' },
+  { id: 'Noodles', label: 'Noodles', emoji: '🍜' },
+  { id: 'Snacks', label: 'Snacks', emoji: '🍟' },
+  { id: 'Drinks', label: 'Drinks', emoji: '🥤' },
+];
+
+export const SEED_STALLS: Stall[] = [
+  {
+    id: 'kantin-star',
+    name: 'Kantin Star',
+    codePrefix: 'KS',
+    isOpen: true,
+    pickupLabel: 'Pickup at stall',
+    startingFrom: 25000,
+    tagline: 'Crispy geprek, wok noodles & chilled campus drinks made fast between classes.',
+    hours: 'Mon – Sat · 07:30 – 17:00 WIB',
+    location: 'Building A Canteen · Counter 03',
+    prepTime: '8–12 mins',
+    accentBg: 'from-amber-100 to-orange-50',
+    reviews: [], // Matches empty review state: "No reviews to show yet"
+    items: [
+      {
+        id: 'nasi-ayam-geprek',
+        stallId: 'kantin-star',
+        name: 'Nasi Ayam Geprek',
+        price: 21000,
+        category: 'Rice',
+        description: 'Made for your lunch break — Crispy smashed chicken with fiery sambal',
+        shortTag: 'Bestseller',
+        popular: true,
+        prepMinutes: 8,
+        accentColor: '#F59E0B',
+        emoji: '🍗',
+      },
+      {
+        id: 'mie-goreng',
+        stallId: 'kantin-star',
+        name: 'Mie Goreng',
+        price: 20000,
+        category: 'Noodles',
+        description: 'Wok-tossed campus noodles with fried egg, greens, and crispy shallots',
+        shortTag: 'Fast pickup',
+        popular: true,
+        prepMinutes: 7,
+        accentColor: '#EA580C',
+        emoji: '🍜',
+      },
+      {
+        id: 'es-teh-manis',
+        stallId: 'kantin-star',
+        name: 'Es Teh Manis',
+        price: 5000,
+        category: 'Drinks',
+        description: 'Chilled sweet jasmine iced tea brewed fresh every morning',
+        shortTag: 'Streak reward',
+        popular: false,
+        prepMinutes: 2,
+        accentColor: '#D97706',
+        emoji: '🧋',
+      },
+    ],
+  },
+  {
+    id: 'dapur-kita',
+    name: 'Dapur Kita',
+    codePrefix: 'DK',
+    isOpen: true,
+    pickupLabel: 'Pickup at stall',
+    startingFrom: 18000,
+    tagline: 'Homestyle Indonesian comfort bowls prepared fresh for busy students.',
+    hours: 'Mon – Sat · 08:00 – 16:30 WIB',
+    location: 'Student Union Courtyard · Booth 01',
+    prepTime: '10–14 mins',
+    accentBg: 'from-emerald-100 to-teal-50',
+    reviews: [],
+    items: [
+      {
+        id: 'nasi-ayam-bakar',
+        stallId: 'dapur-kita',
+        name: 'Nasi Ayam Bakar',
+        price: 24000,
+        category: 'Rice',
+        description: 'Charcoal-grilled sweet soy chicken with warm rice, fresh lalapan & sambal terasi',
+        shortTag: 'Chef pick',
+        popular: true,
+        prepMinutes: 12,
+        accentColor: '#B45309',
+        emoji: '🍖',
+      },
+      {
+        id: 'soto-ayam',
+        stallId: 'dapur-kita',
+        name: 'Soto Ayam',
+        price: 18000,
+        category: 'Rice',
+        description: 'Fragrant turmeric chicken soup with glass noodles, boiled egg & koya crunch',
+        shortTag: 'Warm comfort',
+        popular: true,
+        prepMinutes: 8,
+        accentColor: '#CA8A04',
+        emoji: '🍲',
+      },
+      {
+        id: 'es-jeruk',
+        stallId: 'dapur-kita',
+        name: 'Es Jeruk',
+        price: 6000,
+        category: 'Drinks',
+        description: 'Freshly squeezed sweet Indonesian citrus over crystal ice',
+        shortTag: 'Refreshing',
+        popular: false,
+        prepMinutes: 3,
+        accentColor: '#F59E0B',
+        emoji: '🍊',
+      },
+    ],
+  },
+];
+
+export const SEED_DEMO_USER: UserProfile = {
+  id: DEMO_ACCOUNT.id,
+  fullName: DEMO_ACCOUNT.fullName,
+  email: DEMO_ACCOUNT.email,
+  completedOrders: 17,
+  availableVouchers: 1,
+  defaultPayment: 'QRIS',
+  notificationsEnabled: true,
+  favorites: ['kantin-star'],
+  createdAt: '2026-09-01T08:00:00.000Z',
+};
+
+export const SEED_VOUCHERS: Voucher[] = [
+  {
+    id: 'voucher-ashila-10',
+    userId: DEMO_ACCOUNT.id,
+    title: 'Free Iced Tea',
+    milestone: 10,
+    status: 'available',
+    unlockedAt: '2026-11-18T12:15:00.000Z',
+  },
+];
+
+export const SEED_PAST_ORDERS: Order[] = [
+  {
+    id: 'PB-2026-0317',
+    userId: DEMO_ACCOUNT.id,
+    stallId: 'kantin-star',
+    stallName: 'Kantin Star',
+    pickupLocation: 'Building A Canteen · Counter 03',
+    status: 'Completed',
+    paymentMethod: 'QRIS',
+    subtotal: 41000,
+    serviceFee: 0,
+    total: 41000,
+    items: [
+      {
+        id: 'oi-seed-1',
+        menuItemId: 'nasi-ayam-geprek',
+        name: 'Nasi Ayam Geprek',
+        price: 21000,
+        quantity: 1,
+        notes: 'Extra crispy, sambal on the side',
+      },
+      {
+        id: 'oi-seed-2',
+        menuItemId: 'mie-goreng',
+        name: 'Mie Goreng',
+        price: 20000,
+        quantity: 1,
+        notes: '',
+      },
+    ],
+    createdAt: '2026-12-06T12:10:00.000Z',
+    updatedAt: '2026-12-06T12:24:00.000Z',
+  },
+  {
+    id: 'PB-2026-0316',
+    userId: DEMO_ACCOUNT.id,
+    stallId: 'dapur-kita',
+    stallName: 'Dapur Kita',
+    pickupLocation: 'Student Union Courtyard · Booth 01',
+    status: 'Completed',
+    paymentMethod: 'E-Wallet',
+    subtotal: 24000,
+    serviceFee: 0,
+    total: 24000,
+    items: [
+      {
+        id: 'oi-seed-3',
+        menuItemId: 'soto-ayam',
+        name: 'Soto Ayam',
+        price: 18000,
+        quantity: 1,
+        notes: '',
+      },
+      {
+        id: 'oi-seed-4',
+        menuItemId: 'es-jeruk',
+        name: 'Es Jeruk',
+        price: 6000,
+        quantity: 1,
+        notes: 'Less ice',
+      },
+    ],
+    createdAt: '2026-12-04T11:30:00.000Z',
+    updatedAt: '2026-12-04T11:45:00.000Z',
+  },
+];

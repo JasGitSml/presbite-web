@@ -1,0 +1,30 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { authenticateUser } from '@/lib/db';
+import { SESSION_COOKIE_NAME } from '@/lib/auth-cookie';
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json()) as { email?: string; password?: string };
+    const email = body.email ?? '';
+    const password = body.password ?? '';
+
+    const result = await authenticateUser(email, password);
+    if (!result) {
+      return NextResponse.json(
+        { error: 'Email or password is incorrect. Try again or reset your password.' },
+        { status: 401 }
+      );
+    }
+
+    const res = NextResponse.json({ user: result.user });
+    res.cookies.set(SESSION_COOKIE_NAME, result.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
+    });
+    return res;
+  } catch {
+    return NextResponse.json({ error: 'Unable to process login request.' }, { status: 400 });
+  }
+}
