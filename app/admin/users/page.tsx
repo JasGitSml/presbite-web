@@ -5,7 +5,8 @@ import { getSessionUserFromCookies } from '@/lib/auth-cookie';
 import { getAdminStalls, getAdminUsers } from '@/lib/db';
 import { AdminRoleEditor } from '@/components/AdminRoleEditor';
 
-export const dynamic = 'force-dynamic';
+export const instant = false;
+
 export default async function AdminUsersPage() {
   const user = await getSessionUserFromCookies();
   if (!user) redirect('/login');

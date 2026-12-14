@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ClipboardList, Store, Utensils, Wallet } from 'lucide-react';
 import { getSessionUserFromCookies } from '@/lib/auth-cookie';
@@ -6,7 +5,7 @@ import { getSellerOverview } from '@/lib/db';
 import { formatRupiah } from '@/lib/format';
 import { PanelSignOutButton } from '@/components/PanelSignOutButton';
 
-export const dynamic = 'force-dynamic';
+export const instant = false;
 
 export default async function SellerDashboardPage() {
   const user = await getSessionUserFromCookies();

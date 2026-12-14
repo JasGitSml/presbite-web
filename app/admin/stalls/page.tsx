@@ -4,7 +4,8 @@ import { ArrowLeft, Store } from 'lucide-react';
 import { getSessionUserFromCookies } from '@/lib/auth-cookie';
 import { getAdminStalls } from '@/lib/db';
 
-export const dynamic = 'force-dynamic';
+export const instant = false;
+
 export default async function AdminStallsPage() {
   const user = await getSessionUserFromCookies();
   if (!user) redirect('/login');

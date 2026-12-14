@@ -6,7 +6,7 @@ import { getAdminOverview } from '@/lib/db';
 import { formatRupiah } from '@/lib/format';
 import { PanelSignOutButton } from '@/components/PanelSignOutButton';
 
-export const dynamic = 'force-dynamic';
+export const instant = false;
 
 export default async function AdminDashboardPage() {
   const user = await getSessionUserFromCookies();
