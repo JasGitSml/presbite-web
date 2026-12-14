@@ -3,8 +3,14 @@ import { authenticateUser } from '@/lib/db';
 import { SESSION_COOKIE_NAME } from '@/lib/auth-cookie';
 
 export async function POST(req: NextRequest) {
+  let body: { email?: string; password?: string };
   try {
-    const body = (await req.json()) as { email?: string; password?: string };
+    body = (await req.json()) as { email?: string; password?: string };
+  } catch {
+    return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+  }
+
+  try {
     const email = body.email ?? '';
     const password = body.password ?? '';
 
@@ -24,7 +30,8 @@ export async function POST(req: NextRequest) {
       maxAge: 60 * 60 * 24 * 30,
     });
     return res;
-  } catch {
-    return NextResponse.json({ error: 'Unable to process login request.' }, { status: 400 });
+  } catch (error) {
+    console.error('[auth/login] Login failed:', error);
+    return NextResponse.json({ error: 'Unable to process login request.' }, { status: 500 });
   }
 }

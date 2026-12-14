@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 );
 
 ALTER TABLE public.profiles
+  ALTER COLUMN id SET DEFAULT gen_random_uuid(),
   ADD COLUMN IF NOT EXISTS password_hash text,
   ADD COLUMN IF NOT EXISTS available_vouchers integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS default_payment text NOT NULL DEFAULT 'QRIS',

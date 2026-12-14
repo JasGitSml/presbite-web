@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Pool, PoolClient } from 'pg';
+import { hashPassword, verifyPassword } from '@/lib/password';
 import {
   FoodCategory,
   MenuItem,
@@ -19,9 +20,17 @@ declare global {
   var __presbitePgPool: Pool | undefined;
 }
 
+function hasDatabaseUrl(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+async function getSqliteDb() {
+  return await import('@/lib/sqlite-db');
+}
+
 function getPool(): Pool {
   if (!globalThis.__presbitePgPool) {
-    const connectionString = process.env.DATABASE_URL;
+    const connectionString = process.env.DATABASE_URL?.trim();
     if (!connectionString) {
       throw new Error('DATABASE_URL environment variable is not set.');
     }
@@ -62,20 +71,6 @@ function toIso(value: Date | string | null | undefined): string {
   return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-function verifyPassword(password: string, stored: string | null): boolean {
-  if (!stored) return false;
-  const [salt, hash] = stored.split(':');
-  if (!salt || !hash) return false;
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(derived, 'hex'));
-}
-
 interface RawProfileRow {
   id: string;
   role: UserRole;
@@ -108,6 +103,7 @@ function mapProfileRow(row: RawProfileRow): UserProfile {
 }
 
 export async function createSession(userId: string): Promise<string> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).createSession(userId);
   const token = crypto.randomBytes(24).toString('hex');
   await getPool().query(
     'INSERT INTO public.sessions (token, profile_id, created_at) VALUES ($1, $2, now())',
@@ -117,6 +113,7 @@ export async function createSession(userId: string): Promise<string> {
 }
 
 export async function deleteSession(token: string): Promise<void> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).deleteSession(token);
   await getPool().query('DELETE FROM public.sessions WHERE token = $1', [token]);
 }
 
@@ -124,6 +121,7 @@ export async function getUserBySessionToken(
   token?: string | null
 ): Promise<UserProfile | null> {
   if (!token) return null;
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getUserBySessionToken(token);
   const res = await getPool().query<RawProfileRow>(
     `SELECT p.*
      FROM public.sessions s
@@ -139,6 +137,7 @@ export async function authenticateUser(
   email: string,
   password: string
 ): Promise<{ user: UserProfile; token: string } | null> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).authenticateUser(email, password);
   const normalized = email.trim().toLowerCase();
   const res = await getPool().query<RawProfileRow>(
     'SELECT * FROM public.profiles WHERE lower(email) = $1 LIMIT 1',
@@ -158,6 +157,7 @@ export async function registerUser(
   email: string,
   password: string
 ): Promise<{ user: UserProfile; token: string } | { error: string }> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).registerUser(fullName, email, password);
   const pool = getPool();
   const normalized = email.trim().toLowerCase();
   const existing = await pool.query<{ id: string }>(
@@ -169,13 +169,14 @@ export async function registerUser(
     return { error: 'An account with this email already exists. Try logging in instead.' };
   }
 
+  const id = crypto.randomUUID();
   const inserted = await pool.query<RawProfileRow>(
     `INSERT INTO public.profiles (
-      full_name, email, password_hash, completed_orders, available_vouchers,
+      id, full_name, email, password_hash, completed_orders, available_vouchers,
       default_payment, order_updates_enabled, favorites, role, created_at
-    ) VALUES ($1, $2, $3, 0, 0, 'QRIS', true, '{}', 'user', now())
+    ) VALUES ($1, $2, $3, $4, 0, 0, 'QRIS', true, '{}', 'user', now())
     RETURNING *`,
-    [fullName.trim(), normalized, hashPassword(password)]
+    [id, fullName.trim(), normalized, hashPassword(password)]
   );
 
   const row = inserted.rows[0];
@@ -192,6 +193,7 @@ export async function updateUserPreferences(
     fullName: string;
   }>
 ): Promise<UserProfile | null> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).updateUserPreferences(userId, patch);
   const pool = getPool();
   const currentRes = await pool.query<RawProfileRow>(
     'SELECT * FROM public.profiles WHERE id = $1 LIMIT 1',
@@ -326,6 +328,7 @@ function mapStallRows(
 }
 
 export async function getStallsWithReviews(): Promise<Stall[]> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getStallsWithReviews();
   const pool = getPool();
   const [stallsRes, itemsRes, reviewsRes] = await Promise.all([
     pool.query<RawStallRow>('SELECT * FROM public.stalls ORDER BY name ASC'),
@@ -339,6 +342,7 @@ export async function getStallsWithReviews(): Promise<Stall[]> {
 }
 
 export async function getStallById(stallIdOrSlug: string): Promise<Stall | null> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getStallById(stallIdOrSlug);
   const pool = getPool();
   const stallRes = await pool.query<RawStallRow>(
     'SELECT * FROM public.stalls WHERE slug = $1 OR id::text = $1 LIMIT 1',
@@ -415,6 +419,7 @@ function mapOrderRow(row: RawOrderRow, items: RawOrderItemRow[]): Order {
 }
 
 export async function getUserOrders(userId: string): Promise<Order[]> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getUserOrders(userId);
   const pool = getPool();
   const ordersRes = await pool.query<RawOrderRow>(
     'SELECT * FROM public.orders WHERE profile_id = $1 ORDER BY created_at DESC',
@@ -439,6 +444,7 @@ export async function getUserOrders(userId: string): Promise<Order[]> {
 }
 
 export async function getOrderById(userId: string, orderId: string): Promise<Order | null> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getOrderById(userId, orderId);
   const pool = getPool();
   const orderRes = await pool.query<RawOrderRow>(
     `SELECT * FROM public.orders
@@ -467,6 +473,7 @@ export async function createOrder(params: {
   total: number;
   items: OrderItem[];
 }): Promise<Order> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).createOrder(params);
   return withTransaction(async (client) => {
     const stallRes = await client.query<{ id: string; slug: string | null }>(
       'SELECT id, slug FROM public.stalls WHERE slug = $1 OR id::text = $1 LIMIT 1',
@@ -558,6 +565,7 @@ export async function advanceOrderStatus(
   userId: string,
   orderId: string
 ): Promise<{ order: Order; user: UserProfile; unlockedVoucher: Voucher | null } | null> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).advanceOrderStatus(userId, orderId);
   return withTransaction(async (client) => {
     const orderRes = await client.query<RawOrderRow>(
       `SELECT * FROM public.orders
@@ -709,6 +717,7 @@ export async function getLoyaltyState(userId: string): Promise<{
   vouchers: Voucher[];
   redemptions: RedemptionRecord[];
 }> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getLoyaltyState(userId);
   const pool = getPool();
   const [userRes, voucherRes, redemptionRes] = await Promise.all([
     pool.query<RawProfileRow>('SELECT * FROM public.profiles WHERE id = $1 LIMIT 1', [userId]),
@@ -744,6 +753,7 @@ export async function redeemVoucherAtStall(params: {
     }
   | { error: string }
 > {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).redeemVoucherAtStall(params);
   return withTransaction(async (client) => {
     const userRes = await client.query<RawProfileRow>(
       'SELECT * FROM public.profiles WHERE id = $1 FOR UPDATE',
@@ -856,6 +866,7 @@ export async function redeemVoucherAtStall(params: {
 
 
 export async function getAdminOverview() {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getAdminOverview();
   const pool = getPool();
   const [users, stalls, orders, revenue, recentOrders] = await Promise.all([
     pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.profiles`),
@@ -874,6 +885,7 @@ export async function getAdminOverview() {
 }
 
 export async function getSellerOverview(stallId: string) {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getSellerOverview(stallId);
   const pool = getPool();
   const [stall, orders, revenue, menu, recentOrders] = await Promise.all([
     pool.query(`SELECT id, name, is_open, location FROM public.stalls WHERE id = $1 LIMIT 1`, [stallId]),
@@ -892,6 +904,7 @@ export async function getSellerOverview(stallId: string) {
 }
 
 export async function getAdminUsers() {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getAdminUsers();
   const result = await getPool().query<{ id: string; full_name: string; email: string; role: UserRole; seller_stall_id: string | null; stall_name: string | null; created_at: Date | string }>(
     `SELECT p.id, p.full_name, p.email, p.role, p.seller_stall_id, s.name AS stall_name, p.created_at
      FROM public.profiles p LEFT JOIN public.stalls s ON s.id = p.seller_stall_id
@@ -901,6 +914,7 @@ export async function getAdminUsers() {
 }
 
 export async function getAdminStalls() {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).getAdminStalls();
   const result = await getPool().query<{ id: string; name: string; code: string; is_open: boolean; location: string | null; menu_count: number; order_count: number }>(
     `SELECT s.id, s.name, s.code, s.is_open, s.location,
        (SELECT count(*)::int FROM public.menu_items m WHERE m.stall_id = s.id) AS menu_count,
@@ -915,6 +929,7 @@ export async function updateAccountRole(
   role: UserRole,
   sellerStallId: string | null
 ): Promise<boolean> {
+  if (!hasDatabaseUrl()) return (await getSqliteDb()).updateAccountRole(userId, role, sellerStallId);
   const pool = getPool();
   if (role === 'seller') {
     if (!sellerStallId) return false;

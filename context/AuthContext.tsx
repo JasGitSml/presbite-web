@@ -57,31 +57,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [refreshSession]);
 
   const login = async (email: string, password: string) => {
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = (await res.json()) as { user?: UserProfile; error?: string };
-    if (!res.ok || !data.user) {
-      return { error: data.error ?? 'Email or password is incorrect. Try again or reset your password.' };
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { user?: UserProfile; error?: string };
+      if (!res.ok || !data.user) {
+        return { error: data.error ?? 'Email or password is incorrect. Try again or reset your password.' };
+      }
+      setUser(data.user);
+      return { user: data.user };
+    } catch {
+      return { error: 'Unable to reach the server. Please try again.' };
     }
-    setUser(data.user);
-    return { user: data.user };
   };
 
   const signup = async (fullName: string, email: string, password: string) => {
-    const res = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fullName, email, password }),
-    });
-    const data = (await res.json()) as { user?: UserProfile; error?: string };
-    if (!res.ok || !data.user) {
-      return { error: data.error ?? 'Unable to create account.' };
+    try {
+      const res = await fetch('/api/auth/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fullName, email, password }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { user?: UserProfile; error?: string };
+      if (!res.ok || !data.user) {
+        return { error: data.error ?? 'Unable to create account.' };
+      }
+      setUser(data.user);
+      return { user: data.user };
+    } catch {
+      return { error: 'Unable to reach the server. Please try again.' };
     }
-    setUser(data.user);
-    return { user: data.user };
   };
 
   const logout = async () => {

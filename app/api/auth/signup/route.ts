@@ -4,12 +4,22 @@ import { SESSION_COOKIE_NAME } from '@/lib/auth-cookie';
 import { validateEmail } from '@/lib/format';
 
 export async function POST(req: NextRequest) {
+  let body: {
+    fullName?: string;
+    email?: string;
+    password?: string;
+  };
   try {
-    const body = (await req.json()) as {
+    body = (await req.json()) as {
       fullName?: string;
       email?: string;
       password?: string;
     };
+  } catch {
+    return NextResponse.json({ error: 'Invalid request payload.' }, { status: 400 });
+  }
+
+  try {
     const fullName = body.fullName?.trim() ?? '';
     const email = body.email?.trim() ?? '';
     const password = body.password ?? '';
@@ -37,7 +47,18 @@ export async function POST(req: NextRequest) {
       maxAge: 60 * 60 * 24 * 30,
     });
     return res;
-  } catch {
-    return NextResponse.json({ error: 'Unable to create account.' }, { status: 400 });
+  } catch (error) {
+    const pgCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (pgCode === '23505') {
+      return NextResponse.json(
+        { error: 'An account with this email already exists. Try logging in instead.' },
+        { status: 409 }
+      );
+    }
+    console.error('[auth/signup] Registration failed:', error);
+    return NextResponse.json({ error: 'Unable to create account.' }, { status: 500 });
   }
 }
