@@ -14,3 +14,8 @@ export async function getSessionTokenFromCookies(): Promise<string | undefined> 
   const cookieStore = await cookies();
   return cookieStore.get(SESSION_COOKIE_NAME)?.value;
 }
+
+export async function getCustomerSessionUserFromCookies(): Promise<UserProfile | null> {
+  const user = await getSessionUserFromCookies();
+  return user?.role === 'user' ? user : null;
+}

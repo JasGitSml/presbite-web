@@ -102,7 +102,7 @@ export default function SignUpPage() {
 
           <button
             type="button"
-            onClick={() => router.push('/home')}
+            onClick={() => router.push(createdUser?.role === 'admin' ? '/admin' : createdUser?.role === 'seller' ? '/seller' : '/home')}
             className="mt-6 w-full rounded-2xl bg-[#F5B82E] px-5 py-3.5 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-400"
           >
             Continue to Home

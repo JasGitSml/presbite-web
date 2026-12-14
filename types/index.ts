@@ -1,3 +1,5 @@
+export type UserRole = 'user' | 'seller' | 'admin';
+
 export type FoodCategory = 'All' | 'Rice' | 'Noodles' | 'Snacks' | 'Drinks';
 
 export type PaymentMethod = 'QRIS' | 'E-Wallet' | 'Cash at Pickup';
@@ -6,6 +8,8 @@ export type OrderStatus = 'Preparing' | 'Ready' | 'Completed';
 
 export interface UserProfile {
   id: string;
+  role: UserRole;
+  sellerStallId: string | null;
   fullName: string;
   email: string;
   completedOrders: number;

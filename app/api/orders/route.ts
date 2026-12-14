@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromCookies } from '@/lib/auth-cookie';
+import { getCustomerSessionUserFromCookies } from '@/lib/auth-cookie';
 import { createOrder, getStallById, getUserOrders } from '@/lib/db';
 import { OrderItem, PaymentMethod } from '@/types';
 
 export async function GET() {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -13,7 +13,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

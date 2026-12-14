@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Plus, Search, UtensilsCrossed } from 'lucide-react';
@@ -29,6 +29,31 @@ function CategoriesContent() {
     null
   );
 
+  const gridRef = useRef<HTMLDivElement>(null);
+  const previousRects = useRef(new Map<string, DOMRect>());
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-layout-item]'));
+    const nextRects = new Map<string, DOMRect>();
+    cards.forEach((card) => {
+      const key = card.dataset.layoutItem;
+      if (!key) return;
+      const next = card.getBoundingClientRect();
+      const previous = previousRects.current.get(key);
+      if (previous && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const dx = previous.left - next.left;
+        const dy = previous.top - next.top;
+        if (dx || dy) card.animate(
+          [{ transform: `translate(${dx}px, ${dy}px)`, opacity: 0.82 }, { transform: 'translate(0, 0)', opacity: 1 }],
+          { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }
+        );
+      }
+      nextRects.set(key, next);
+    });
+    previousRects.current = nextRects;
+  }, [activeCategory, searchQuery]);
+
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list: Array<{ item: MenuItem; stall: Stall }> = [];
@@ -47,6 +72,20 @@ function CategoriesContent() {
     }
     return list;
   }, [activeCategory, searchQuery]);
+
+  const withViewTransition = (update: () => void) => {
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
+    if (doc.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      doc.startViewTransition(update);
+    } else {
+      update();
+    }
+  };
+
+  const openFood = (item: MenuItem, stall: Stall) => {
+    withViewTransition(() => setSelectedFood({ item, stall }));
+  };
+  const closeFood = () => withViewTransition(() => setSelectedFood(null));
 
   const handleAddToCart = (
     item: MenuItem,
@@ -100,7 +139,8 @@ function CategoriesContent() {
             <button
               key={cat}
               type="button"
-              onClick={() => setActiveCategory(cat)}
+              onClick={() => withViewTransition(() => setActiveCategory(cat))}
+              style={{ viewTransitionName: active ? 'active-category' : undefined }}
               className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
                 active
                   ? 'bg-[#F5B82E] text-slate-950 shadow-xs'
@@ -150,20 +190,22 @@ function CategoriesContent() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div ref={gridRef} className="grid gap-3 md:grid-cols-2">
           {filteredItems.map(({ item, stall }) => (
             <div
               key={item.id}
-              onClick={() => setSelectedFood({ item, stall })}
+              data-layout-item={item.id}
+              style={{ viewTransitionName: `food-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}` }}
+              onClick={() => openFood(item, stall)}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setSelectedFood({ item, stall });
+                  openFood(item, stall);
                 }
               }}
-              className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs transition hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900"
+              className="animate-category-item flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-xs transition hover:border-amber-300 dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#E4ECE9] text-3xl dark:bg-slate-800">
@@ -192,7 +234,7 @@ function CategoriesContent() {
       <FoodDetailModal
         item={selectedFood?.item ?? null}
         stall={selectedFood?.stall ?? null}
-        onClose={() => setSelectedFood(null)}
+        onClose={closeFood}
         onAdd={handleAddToCart}
       />
     </div>

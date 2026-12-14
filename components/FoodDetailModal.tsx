@@ -58,7 +58,7 @@ export function FoodDetailModal({ item, stall, onClose, onAdd }: FoodDetailModal
         </div>
 
         {/* Food hero card */}
-        <div className="flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-800/70">
+        <div style={{ viewTransitionName: `food-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}` }} className="flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-800/70">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#E9EFEC] text-4xl dark:bg-slate-700/80">
             <span aria-hidden="true">{item.emoji}</span>
           </div>

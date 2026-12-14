@@ -7,16 +7,16 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function RootPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isLoading } = useAuth();
 
   useEffect(() => {
     if (isLoading) return;
-    if (isAuthenticated) {
-      router.replace('/home');
+    if (user) {
+      router.replace(user.role === 'admin' ? '/admin' : user.role === 'seller' ? '/seller' : '/home');
     } else {
       router.replace('/welcome');
     }
-  }, [isAuthenticated, isLoading, router]);
+  }, [user, isLoading, router]);
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF8F5] dark:bg-[#0B1120]">
