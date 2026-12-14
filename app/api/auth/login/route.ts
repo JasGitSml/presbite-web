@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateUser } from '@/lib/db';
 import { SESSION_COOKIE_NAME } from '@/lib/auth-cookie';
+import { classifyDatabaseError } from '@/lib/auth-error';
 
 export async function POST(req: NextRequest) {
   let body: { email?: string; password?: string };
@@ -32,6 +33,9 @@ export async function POST(req: NextRequest) {
     return res;
   } catch (error) {
     console.error('[auth/login] Login failed:', error);
-    return NextResponse.json({ error: 'Unable to process login request.' }, { status: 500 });
+    return NextResponse.json(
+      { error: classifyDatabaseError(error, 'Unable to process login request.') },
+      { status: 500 }
+    );
   }
 }

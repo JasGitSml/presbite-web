@@ -25,20 +25,46 @@ function hasDatabaseUrl(): boolean {
 }
 
 async function getSqliteDb() {
+  if (process.env.VERCEL) {
+    throw new Error('DATABASE_URL environment variable is not set on Vercel.');
+  }
   return await import('@/lib/sqlite-db');
+}
+
+function normalizePgConnectionString(raw: string): {
+  connectionString: string;
+  requiresSsl: boolean;
+} {
+  const requiresSsl =
+    raw.includes('supabase.co') ||
+    raw.includes('supabase.com') ||
+    raw.includes('sslmode=require') ||
+    raw.includes('sslmode=verify-ca') ||
+    raw.includes('sslmode=verify-full');
+
+  if (!requiresSsl) {
+    return { connectionString: raw, requiresSsl: false };
+  }
+
+  try {
+    const parsed = new URL(raw);
+    // pg-connection-string overwrites explicit `ssl` options when sslmode is in the URL.
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('uselibpqcompat');
+    return { connectionString: parsed.toString(), requiresSsl: true };
+  } catch {
+    return { connectionString: raw, requiresSsl: true };
+  }
 }
 
 function getPool(): Pool {
   if (!globalThis.__presbitePgPool) {
-    const connectionString = process.env.DATABASE_URL?.trim();
-    if (!connectionString) {
+    const rawConnectionString = process.env.DATABASE_URL?.trim();
+    if (!rawConnectionString) {
       throw new Error('DATABASE_URL environment variable is not set.');
     }
 
-    const requiresSsl =
-      connectionString.includes('supabase.co') ||
-      connectionString.includes('supabase.com') ||
-      connectionString.includes('sslmode=require');
+    const { connectionString, requiresSsl } = normalizePgConnectionString(rawConnectionString);
 
     globalThis.__presbitePgPool = new Pool({
       connectionString,

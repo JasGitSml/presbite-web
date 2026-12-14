@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { registerUser } from '@/lib/db';
 import { SESSION_COOKIE_NAME } from '@/lib/auth-cookie';
+import { classifyDatabaseError } from '@/lib/auth-error';
 import { validateEmail } from '@/lib/format';
 
 export async function POST(req: NextRequest) {
@@ -59,6 +60,9 @@ export async function POST(req: NextRequest) {
       );
     }
     console.error('[auth/signup] Registration failed:', error);
-    return NextResponse.json({ error: 'Unable to create account.' }, { status: 500 });
+    return NextResponse.json(
+      { error: classifyDatabaseError(error, 'Unable to create account.') },
+      { status: 500 }
+    );
   }
 }
