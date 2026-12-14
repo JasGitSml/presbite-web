@@ -23,7 +23,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-plus-jakarta), var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: var(--font-manrope), var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
 }
 
@@ -31,7 +31,7 @@ html,
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-plus-jakarta), var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-manrope), var(--font-geist-sans), system-ui, sans-serif;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
@@ -48,4 +48,78 @@ body {
 
 .animate-fade-up {
   animation: fadeSlideUp 0.22s ease-out both;
+}
+
+/* Native View Transitions: shared food cards and route-level continuity. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(.2, .75, .25, 1);
+}
+::view-transition-group(active-category) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+::view-transition-group(*) {
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Progress fills use a spring-like morph instead of a linear jump. */
+.progress-morph,
+[role='progressbar'] > span {
+  transition: width 720ms cubic-bezier(.22, 1, .36, 1), border-radius 420ms ease, transform 420ms ease;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@keyframes categoryCardEnter {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-category-item { animation: categoryCardEnter 360ms cubic-bezier(.2,.8,.2,1) both; }
+
+
+/* PRESBITE visual refinement: calmer surfaces, fewer "boxed" layers. */
+body {
+  letter-spacing: -0.012em;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Content cards stay clean and flat; hierarchy comes from spacing and type, not shadows. */
+main :is(article, section)[class*="rounded-"][class*="bg-white"] {
+  box-shadow: none !important;
+}
+
+/* Keep nested content from looking like cards inside cards. */
+main :is(article, section) :is(article, section)[class*="rounded-"][class*="bg-white"] {
+  background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+/* Subtle hover feedback rather than a heavy floating-card effect. */
+main article[class*="bg-white"] {
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+main article[class*="bg-white"]:hover {
+  transform: translateY(-1px);
+}
+
+/* Tighter, more editorial heading rhythm with Manrope. */
+h1, h2, h3 {
+  letter-spacing: -0.035em;
 }

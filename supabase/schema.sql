@@ -6,7 +6,9 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS password_hash text,
   ADD COLUMN IF NOT EXISTS available_vouchers integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS default_payment text NOT NULL DEFAULT 'QRIS',
-  ADD COLUMN IF NOT EXISTS favorites text[] NOT NULL DEFAULT '{}';
+  ADD COLUMN IF NOT EXISTS favorites text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'seller', 'admin')),
+  ADD COLUMN IF NOT EXISTS seller_stall_id uuid REFERENCES public.stalls(id) ON DELETE SET NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_email_lower_idx
   ON public.profiles (lower(email));

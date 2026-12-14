@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromCookies } from '@/lib/auth-cookie';
+import { getCustomerSessionUserFromCookies } from '@/lib/auth-cookie';
 import { redeemVoucherAtStall } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

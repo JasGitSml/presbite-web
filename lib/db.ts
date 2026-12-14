@@ -12,6 +12,7 @@ import {
   StallReview,
   UserProfile,
   Voucher,
+  UserRole,
 } from '@/types';
 
 declare global {
@@ -77,6 +78,8 @@ function verifyPassword(password: string, stored: string | null): boolean {
 
 interface RawProfileRow {
   id: string;
+  role: UserRole;
+  seller_stall_id: string | null;
   full_name: string;
   email: string;
   password_hash: string | null;
@@ -91,6 +94,8 @@ interface RawProfileRow {
 function mapProfileRow(row: RawProfileRow): UserProfile {
   return {
     id: row.id,
+    role: row.role ?? 'user',
+    sellerStallId: row.seller_stall_id ?? null,
     fullName: row.full_name,
     email: row.email,
     completedOrders: row.completed_orders,
@@ -167,8 +172,8 @@ export async function registerUser(
   const inserted = await pool.query<RawProfileRow>(
     `INSERT INTO public.profiles (
       full_name, email, password_hash, completed_orders, available_vouchers,
-      default_payment, order_updates_enabled, favorites, created_at
-    ) VALUES ($1, $2, $3, 0, 0, 'QRIS', true, '{}', now())
+      default_payment, order_updates_enabled, favorites, role, created_at
+    ) VALUES ($1, $2, $3, 0, 0, 'QRIS', true, '{}', 'user', now())
     RETURNING *`,
     [fullName.trim(), normalized, hashPassword(password)]
   );
@@ -847,4 +852,78 @@ export async function redeemVoucherAtStall(params: {
       redemptions: allRedemptionsRes.rows.map(mapRedemptionRow),
     };
   });
+}
+
+
+export async function getAdminOverview() {
+  const pool = getPool();
+  const [users, stalls, orders, revenue, recentOrders] = await Promise.all([
+    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.profiles`),
+    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.stalls`),
+    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.orders`),
+    pool.query<{ total: string | null }>(`SELECT COALESCE(sum(total_amount), 0)::text AS total FROM public.orders`),
+    pool.query<{ id: string; order_code: string | null; stall_name: string; status: string; total_amount: number | string; created_at: Date | string; customer_name: string | null }>(`SELECT o.id, o.order_code, o.stall_name, o.status, o.total_amount, o.created_at, p.full_name AS customer_name FROM public.orders o LEFT JOIN public.profiles p ON p.id = o.profile_id ORDER BY o.created_at DESC LIMIT 8`),
+  ]);
+  return {
+    users: Number(users.rows[0]?.count ?? 0),
+    stalls: Number(stalls.rows[0]?.count ?? 0),
+    orders: Number(orders.rows[0]?.count ?? 0),
+    revenue: Number(revenue.rows[0]?.total ?? 0),
+    recentOrders: recentOrders.rows,
+  };
+}
+
+export async function getSellerOverview(stallId: string) {
+  const pool = getPool();
+  const [stall, orders, revenue, menu, recentOrders] = await Promise.all([
+    pool.query(`SELECT id, name, is_open, location FROM public.stalls WHERE id = $1 LIMIT 1`, [stallId]),
+    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.orders WHERE stall_id = $1`, [stallId]),
+    pool.query<{ total: string | null }>(`SELECT COALESCE(sum(total_amount), 0)::text AS total FROM public.orders WHERE stall_id = $1`, [stallId]),
+    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.menu_items WHERE stall_id = $1`, [stallId]),
+    pool.query<{ id: string; order_code: string | null; status: string; total_amount: number | string; created_at: Date | string }>(`SELECT id, order_code, status, total_amount, created_at FROM public.orders WHERE stall_id = $1 ORDER BY created_at DESC LIMIT 10`, [stallId]),
+  ]);
+  return {
+    stall: stall.rows[0] ?? null,
+    orders: Number(orders.rows[0]?.count ?? 0),
+    revenue: Number(revenue.rows[0]?.total ?? 0),
+    menuItems: Number(menu.rows[0]?.count ?? 0),
+    recentOrders: recentOrders.rows,
+  };
+}
+
+export async function getAdminUsers() {
+  const result = await getPool().query<{ id: string; full_name: string; email: string; role: UserRole; seller_stall_id: string | null; stall_name: string | null; created_at: Date | string }>(
+    `SELECT p.id, p.full_name, p.email, p.role, p.seller_stall_id, s.name AS stall_name, p.created_at
+     FROM public.profiles p LEFT JOIN public.stalls s ON s.id = p.seller_stall_id
+     ORDER BY p.created_at DESC LIMIT 200`
+  );
+  return result.rows;
+}
+
+export async function getAdminStalls() {
+  const result = await getPool().query<{ id: string; name: string; code: string; is_open: boolean; location: string | null; menu_count: number; order_count: number }>(
+    `SELECT s.id, s.name, s.code, s.is_open, s.location,
+       (SELECT count(*)::int FROM public.menu_items m WHERE m.stall_id = s.id) AS menu_count,
+       (SELECT count(*)::int FROM public.orders o WHERE o.stall_id = s.id) AS order_count
+     FROM public.stalls s ORDER BY s.name ASC`
+  );
+  return result.rows;
+}
+
+export async function updateAccountRole(
+  userId: string,
+  role: UserRole,
+  sellerStallId: string | null
+): Promise<boolean> {
+  const pool = getPool();
+  if (role === 'seller') {
+    if (!sellerStallId) return false;
+    const stall = await pool.query('SELECT id FROM public.stalls WHERE id = $1 LIMIT 1', [sellerStallId]);
+    if (!stall.rows[0]) return false;
+  }
+  const result = await pool.query(
+    `UPDATE public.profiles SET role = $1, seller_stall_id = $2 WHERE id = $3 RETURNING id`,
+    [role, role === 'seller' ? sellerStallId : null, userId]
+  );
+  return Boolean(result.rows[0]);
 }

@@ -59,7 +59,7 @@ export default function BiteStreakPage() {
               </div>
               <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-amber-200/80 dark:bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-[#111827] transition-all dark:bg-[#F5B82E]"
+                  className="progress-morph h-full rounded-full bg-[#111827] dark:bg-[#F5B82E]"
                   style={{
                     width: `${Math.min(100, (completedOrders / 10) * 100)}%`,
                   }}
@@ -77,7 +77,7 @@ export default function BiteStreakPage() {
               </div>
               <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-amber-200/80 dark:bg-slate-800">
                 <div
-                  className="h-full rounded-full bg-[#111827] transition-all dark:bg-[#F5B82E]"
+                  className="progress-morph h-full rounded-full bg-[#111827] dark:bg-[#F5B82E]"
                   style={{ width: `${Math.max(4, progress.percent)}%` }}
                 />
               </div>

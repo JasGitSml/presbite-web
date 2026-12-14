@@ -133,6 +133,8 @@ export const SEED_STALLS: Stall[] = [
 
 export const SEED_DEMO_USER: UserProfile = {
   id: DEMO_ACCOUNT.id,
+  role: 'user',
+  sellerStallId: null,
   fullName: DEMO_ACCOUNT.fullName,
   email: DEMO_ACCOUNT.email,
   completedOrders: 17,

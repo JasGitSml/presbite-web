@@ -47,7 +47,13 @@ export function AppShell({
     }
   }, [requireAuth, isLoading, user, router]);
 
-  if (requireAuth && (isLoading || !user)) {
+  useEffect(() => {
+    if (!isLoading && user && user.role !== 'user') {
+      router.replace(user.role === 'admin' ? '/admin' : '/seller');
+    }
+  }, [isLoading, user, router]);
+
+  if (requireAuth && (isLoading || !user || user.role !== 'user')) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#FAF8F5] dark:bg-[#0B1120]">
         <div className="flex flex-col items-center gap-3">

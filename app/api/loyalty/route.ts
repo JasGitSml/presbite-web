@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserFromCookies } from '@/lib/auth-cookie';
+import { getCustomerSessionUserFromCookies } from '@/lib/auth-cookie';
 import { getLoyaltyState } from '@/lib/db';
 
 export async function GET() {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

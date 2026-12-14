@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSessionUserFromCookies } from '@/lib/auth-cookie';
+import { getCustomerSessionUserFromCookies } from '@/lib/auth-cookie';
 import { advanceOrderStatus, getOrderById } from '@/lib/db';
 
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
@@ -23,7 +23,7 @@ export async function PATCH(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getSessionUserFromCookies();
+  const user = await getCustomerSessionUserFromCookies();
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
