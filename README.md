@@ -74,6 +74,12 @@ npm run build  # Create a production build
 npm run start  # Start the production server
 ```
 
+## Continuous Integration
+
+GitHub Actions runs the **Presbite CI** workflow on every push, pull request targeting `main`, and manual dispatch. It uses Node.js 24 and runs `npm ci`, ESLint, the TypeScript compiler, and a production build. The project does not currently define a test script.
+
+To collect pipeline evidence, push the workflow to GitHub and wait for a successful run. Open **Actions → Presbite CI**, select that run, and capture the run summary with its commit, success status, and completed validation job. Save that screenshot as `CI_Pipeline_Evidence.png` or export it as a PDF; do not present local checks as a GitHub Actions run.
+
 ## Application Routes
 
 | Route | Purpose |
