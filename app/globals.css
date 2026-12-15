@@ -1,0 +1,286 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #faf8f5;
+  --foreground: #111827;
+  --surface: #ffffff;
+  --surface-muted: #f2efe9;
+  --accent-amber: #f5b82e;
+  --accent-navy: #111827;
+}
+
+.dark {
+  --background: #0b1120;
+  --foreground: #faf8f5;
+  --surface: #131c2e;
+  --surface-muted: #1e293b;
+  --accent-amber: #f5b82e;
+  --accent-navy: #faf8f5;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-kanit), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-kanit), system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* Foundation 04: One outline family (24x24 default scale, 1.8px stroke, rounded ends) */
+svg.lucide {
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Foundation 03: Kanit Type Scale */
+@layer utilities {
+  .type-display {
+    font-size: 36px;
+    line-height: 1.15;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .type-heading {
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .type-section {
+    font-size: 20px;
+    line-height: 1.3;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  .type-body {
+    font-size: 16px;
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  .type-label {
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 500;
+  }
+
+  .type-caption {
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: 400;
+  }
+}
+
+/* Foundation 06: Shared Button States, 16px Radius, 48-52px Primary, 44px Hit Targets */
+@layer components {
+  .pb-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 50px;
+    padding: 0.75rem 1.25rem;
+    border-radius: 16px;
+    background-color: #f5b82e;
+    color: #111827;
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 500;
+    transition: background-color 200ms ease, color 200ms ease, transform 150ms ease, opacity 200ms ease;
+  }
+  .pb-btn-primary:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+  .pb-btn-primary:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+  .pb-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .pb-btn-primary[data-loading='true'] {
+    background-color: #111827;
+    color: #faf8f5;
+    opacity: 1;
+  }
+  .dark .pb-btn-primary[data-loading='true'] {
+    background-color: #1e293b;
+    color: #faf8f5;
+  }
+
+  .pb-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 50px;
+    padding: 0.75rem 1.25rem;
+    border-radius: 16px;
+    background-color: #111827;
+    color: #faf8f5;
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 500;
+    transition: background-color 200ms ease, transform 150ms ease, opacity 200ms ease;
+  }
+  .pb-btn-secondary:hover:not(:disabled) {
+    background-color: #1e293b;
+  }
+  .pb-btn-secondary:active:not(:disabled) {
+    transform: scale(0.99);
+  }
+  .pb-btn-secondary:disabled {
+    background-color: #a6aeb1;
+    color: #ffffff;
+    cursor: not-allowed;
+  }
+  .dark .pb-btn-secondary {
+    background-color: #1e293b;
+    color: #faf8f5;
+  }
+  .dark .pb-btn-secondary:hover:not(:disabled) {
+    background-color: #334155;
+  }
+
+  .pb-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 48px;
+    padding: 0.75rem 1.25rem;
+    border-radius: 16px;
+    border: 1px solid #e7e5e4;
+    background-color: #ffffff;
+    color: #111827;
+    font-size: 14px;
+    line-height: 1.35;
+    font-weight: 500;
+    transition: background-color 200ms ease, border-color 200ms ease, transform 150ms ease;
+  }
+  .pb-btn-outline:hover:not(:disabled) {
+    background-color: #f2efe9;
+  }
+  .dark .pb-btn-outline {
+    border-color: #1e293b;
+    background-color: #131c2e;
+    color: #faf8f5;
+  }
+  .dark .pb-btn-outline:hover:not(:disabled) {
+    background-color: #1e293b;
+  }
+
+  .pb-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 16px;
+    transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+  }
+
+  .pb-card {
+    border-radius: 16px;
+    transition: border-color 200ms ease, background-color 200ms ease;
+  }
+
+  .pb-input {
+    min-height: 48px;
+    border-radius: 16px;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 400;
+    transition: border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 220ms ease-out both;
+}
+
+/* Native View Transitions: 150-300ms range */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(.2, .75, .25, 1);
+}
+::view-transition-group(active-category) {
+  animation-duration: 280ms;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+::view-transition-group(*) {
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Progress fills use a smooth 280ms transition within guideline */
+.progress-morph,
+[role='progressbar'] > span {
+  transition: width 280ms cubic-bezier(.22, 1, .36, 1), border-radius 240ms ease, transform 240ms ease;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@keyframes categoryCardEnter {
+  from { opacity: 0; transform: translateY(8px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-category-item { animation: categoryCardEnter 240ms cubic-bezier(.2,.8,.2,1) both; }
+
+/* Content cards stay clean and flat; hierarchy comes from spacing and type, not shadows. */
+main :is(article, section)[class*="rounded-"][class*="bg-white"] {
+  box-shadow: none !important;
+}
+
+/* Keep nested content from looking like cards inside cards. */
+main :is(article, section) :is(article, section)[class*="rounded-"][class*="bg-white"] {
+  background-color: color-mix(in srgb, var(--surface) 72%, transparent);
+}
+
+main article[class*="bg-white"] {
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
