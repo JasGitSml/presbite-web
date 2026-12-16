@@ -1,9 +1,17 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useLoyalty } from '@/context/LoyaltyContext';
-import { CartItem, Order, PaymentMethod, UserProfile, Voucher } from '@/types';
+import { CartItem, Order, PaymentMethod } from '@/types';
 
 interface OrdersContextValue {
   orders: Order[];
@@ -18,41 +26,60 @@ interface OrdersContextValue {
     items: CartItem[];
     simulateFailure?: boolean;
   }) => Promise<{ order?: Order; error?: string }>;
-  advanceOrder: (orderId: string) => Promise<{
-    order?: Order;
-    unlockedVoucher?: Voucher | null;
-    error?: string;
-  }>;
 }
 
 const OrdersContext = createContext<OrdersContextValue | null>(null);
 
 export function OrdersProvider({ children }: { children: React.ReactNode }) {
-  const { user, setUser } = useAuth();
+  const { user } = useAuth();
   const { refreshLoyalty } = useLoyalty();
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const previousOrderStatuses = useRef(new Map<string, Order['status']>());
 
-  const refreshOrders = useCallback(async () => {
-    if (!user) {
+  const refreshOrders = useCallback(async (silent = false) => {
+    if (!user || user.role !== 'user') {
       setOrders([]);
+      if (!silent) setIsLoading(false);
       return;
     }
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
       const res = await fetch('/api/orders', { cache: 'no-store' });
-      if (res.ok) {
-        const data = (await res.json()) as { orders: Order[] };
-        setOrders(data.orders ?? []);
-      }
+      if (!res.ok) throw new Error(`Order refresh failed (${res.status}).`);
+      const data = (await res.json()) as { orders: Order[] };
+      setOrders(data.orders ?? []);
+    } catch (error) {
+      console.error('[orders] Failed to refresh orders:', error);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [user]);
 
   useEffect(() => {
     void refreshOrders();
   }, [refreshOrders]);
+
+  const ongoingOrderCount = orders.filter((order) => order.status !== 'Completed').length;
+  useEffect(() => {
+    if (!user || user.role !== 'user' || ongoingOrderCount === 0) return;
+    const timer = window.setInterval(() => {
+      void refreshOrders(true);
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [ongoingOrderCount, refreshOrders, user]);
+
+  useEffect(() => {
+    let orderWasCompleted = false;
+    for (const order of orders) {
+      const previousStatus = previousOrderStatuses.current.get(order.id);
+      if (previousStatus && previousStatus !== 'Completed' && order.status === 'Completed') {
+        orderWasCompleted = true;
+      }
+    }
+    previousOrderStatuses.current = new Map(orders.map((order) => [order.id, order.status]));
+    if (orderWasCompleted) void refreshLoyalty();
+  }, [orders, refreshLoyalty]);
 
   const placeOrder = async (params: {
     stallId: string;
@@ -76,33 +103,6 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
 
     setOrders((prev) => [data.order!, ...prev]);
     return { order: data.order };
-  };
-
-  const advanceOrder = async (orderId: string) => {
-    const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}`, {
-      method: 'PATCH',
-    });
-
-    const data = (await res.json()) as {
-      order?: Order;
-      user?: UserProfile;
-      unlockedVoucher?: Voucher | null;
-      error?: string;
-    };
-
-    if (!res.ok || !data.order) {
-      return { error: data.error ?? 'Failed to update order.' };
-    }
-
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? data.order! : o)));
-    if (data.user) {
-      setUser(data.user);
-    }
-    if (data.order.status === 'Completed') {
-      await refreshLoyalty();
-    }
-
-    return { order: data.order, unlockedVoucher: data.unlockedVoucher ?? null };
   };
 
   const ongoingOrders = useMemo(
@@ -130,7 +130,6 @@ export function OrdersProvider({ children }: { children: React.ReactNode }) {
         refreshOrders,
         getOrderById,
         placeOrder,
-        advanceOrder,
       }}
     >
       {children}

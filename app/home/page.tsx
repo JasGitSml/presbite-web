@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { FoodDetailModal } from '@/components/FoodDetailModal';
+import { MenuItemPhoto } from '@/components/MenuItemPhoto';
 import { PresbiteLogo } from '@/components/PresbiteLogo';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useOrders } from '@/context/OrdersContext';
+import { useStalls } from '@/context/StallsContext';
 import { useToast } from '@/context/ToastContext';
-import { FOOD_CATEGORIES, SEED_STALLS } from '@/data/seed';
+import { FOOD_CATEGORIES } from '@/data/seed';
 import { formatRupiah, getFirstName, getMilestoneProgress } from '@/lib/format';
 import { MenuItem, Stall } from '@/types';
 
@@ -29,6 +31,7 @@ export default function HomePage() {
   const { user } = useAuth();
   const { addItem } = useCart();
   const { ongoingOrders } = useOrders();
+  const { stalls, isLoading: isLoadingStalls, error: stallsError, refreshStalls } = useStalls();
   const { showToast } = useToast();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -45,7 +48,7 @@ export default function HomePage() {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return null;
 
-    const matchingStalls = SEED_STALLS.filter(
+    const matchingStalls = stalls.filter(
       (s) =>
         s.name.toLowerCase().includes(q) ||
         s.tagline.toLowerCase().includes(q) ||
@@ -53,7 +56,7 @@ export default function HomePage() {
     );
 
     const matchingItems: Array<{ item: MenuItem; stall: Stall }> = [];
-    for (const stall of SEED_STALLS) {
+    for (const stall of stalls) {
       for (const item of stall.items) {
         if (
           item.name.toLowerCase().includes(q) ||
@@ -67,7 +70,7 @@ export default function HomePage() {
     }
 
     return { matchingStalls, matchingItems };
-  }, [searchQuery]);
+  }, [searchQuery, stalls]);
 
   const handleAddToCart = (
     item: MenuItem,
@@ -204,8 +207,19 @@ export default function HomePage() {
               </span>
             </div>
 
-            {searchResults.matchingItems.length === 0 &&
-            searchResults.matchingStalls.length === 0 ? (
+            {isLoadingStalls && stalls.length === 0 ? (
+              <p className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                Loading the live menu...
+              </p>
+            ) : stallsError && stalls.length === 0 ? (
+              <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                <p>{stallsError}</p>
+                <button type="button" onClick={() => void refreshStalls()} className="pb-btn-outline mt-4">
+                  Try again
+                </button>
+              </div>
+            ) : searchResults.matchingItems.length === 0 &&
+              searchResults.matchingStalls.length === 0 ? (
               <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
                 <p className="type-label text-[#111827] dark:text-[#FAF8F5]">
                   No matching food or stall found
@@ -238,7 +252,7 @@ export default function HomePage() {
                           {stall.name}
                         </p>
                         <p className="type-caption text-slate-500 dark:text-slate-400">
-                          Open · From {formatRupiah(stall.startingFrom)}
+                          {stall.isOpen ? 'Open' : 'Closed'} · From {formatRupiah(stall.startingFrom)}
                         </p>
                       </div>
                     </div>
@@ -254,9 +268,12 @@ export default function HomePage() {
                     className="pb-card flex w-full items-center justify-between border border-stone-200 bg-white p-4 text-left hover:border-[#F5B82E] dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className="flex items-center gap-4">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E9EFEC] text-2xl dark:bg-slate-800">
-                        {item.emoji}
-                      </div>
+                      <MenuItemPhoto
+                        name={item.name}
+                        imageUrl={item.imageUrl}
+                        className="h-12 w-12"
+                        sizes="48px"
+                      />
                       <div>
                         <p className="type-label text-[#111827] dark:text-[#FAF8F5]">
                           {item.name}
@@ -395,8 +412,24 @@ export default function HomePage() {
                 </Link>
               </div>
 
+              {isLoadingStalls && stalls.length === 0 ? (
+                <p className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  Loading stalls...
+                </p>
+              ) : stallsError && stalls.length === 0 ? (
+                <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                  <p>{stallsError}</p>
+                  <button type="button" onClick={() => void refreshStalls()} className="pb-btn-outline mt-4">
+                    Try again
+                  </button>
+                </div>
+              ) : stalls.length === 0 ? (
+                <p className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  No stalls are available right now.
+                </p>
+              ) : (
               <div className="grid gap-4 md:grid-cols-2">
-                {SEED_STALLS.map((stall) => (
+                {stalls.map((stall) => (
                   <Link
                     key={stall.id}
                     href={`/stalls/${stall.id}`}
@@ -411,8 +444,12 @@ export default function HomePage() {
                           <h3 className="type-label text-[#111827] group-hover:text-amber-600 dark:text-[#FAF8F5] dark:group-hover:text-[#F5B82E]">
                             {stall.name}
                           </h3>
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                            Open
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            stall.isOpen
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                              : 'bg-stone-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                          }`}>
+                            {stall.isOpen ? 'Open' : 'Closed'}
                           </span>
                         </div>
                         <p className="type-caption mt-0.5 text-slate-500 dark:text-slate-400">
@@ -428,6 +465,7 @@ export default function HomePage() {
                   </Link>
                 ))}
               </div>
+              )}
             </section>
           </>
         )}

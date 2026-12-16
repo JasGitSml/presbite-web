@@ -18,6 +18,11 @@ import {
   OrderStatus,
   PaymentMethod,
   RedemptionRecord,
+  SellerDashboardData,
+  SellerMenuItemInput,
+  SellerOrderUpdateResult,
+  SellerMenuItem,
+  SellerOrder,
   Stall,
   StallReview,
   UserProfile,
@@ -119,7 +124,8 @@ function initSchema(db: DatabaseSync): void {
       popular INTEGER NOT NULL DEFAULT 0,
       prep_minutes INTEGER NOT NULL DEFAULT 8,
       accent_color TEXT,
-      emoji TEXT
+      emoji TEXT,
+      image_url TEXT
     );
 
     CREATE TABLE IF NOT EXISTS reviews (
@@ -186,6 +192,10 @@ function initSchema(db: DatabaseSync): void {
       redeemed_at TEXT NOT NULL
     );
   `);
+  const menuColumns = db.prepare('PRAGMA table_info(menu_items)').all() as SqlRow[];
+  if (!menuColumns.some((column) => String(column.name) === 'image_url')) {
+    db.exec('ALTER TABLE menu_items ADD COLUMN image_url TEXT');
+  }
 }
 
 function seedIfEmpty(db: DatabaseSync): void {
@@ -484,6 +494,7 @@ function mapStallRows(
       prepMinutes: Number(item.prep_minutes ?? 8),
       accentColor: item.accent_color ? String(item.accent_color) : '#F59E0B',
       emoji: item.emoji ? String(item.emoji) : '🍽️',
+      imageUrl: item.image_url ? String(item.image_url) : null,
     });
     itemsByStall.set(stallId, list);
   }
@@ -627,6 +638,30 @@ export async function createOrder(params: {
 
     const stallId = String(stallRow.id);
     const stallSlug = stallRow.slug ? String(stallRow.slug) : params.stallId;
+    const availableMenuRows = db
+      .prepare('SELECT id, slug, name, price FROM menu_items WHERE stall_id = ? AND is_available = 1')
+      .all(stallId);
+    const menuByKey = new Map<string, SqlRow>();
+    for (const menuItem of availableMenuRows) {
+      menuByKey.set(String(menuItem.id), menuItem);
+      if (menuItem.slug) menuByKey.set(String(menuItem.slug), menuItem);
+    }
+    const trustedItems = params.items.map((item) => {
+      const menuItem = menuByKey.get(item.menuItemId);
+      if (!menuItem) throw new Error('A menu item is no longer available.');
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+        throw new Error('An order item has an invalid quantity.');
+      }
+      return {
+        ...item,
+        menuItemId: menuItem.slug ? String(menuItem.slug) : String(menuItem.id),
+        name: String(menuItem.name),
+        price: Number(menuItem.price),
+      };
+    });
+    const subtotal = trustedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const serviceFee = params.serviceFee;
+    const total = subtotal + serviceFee;
 
     let orderCode = '';
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -659,31 +694,23 @@ export async function createOrder(params: {
       params.stallName,
       params.pickupLocation,
       params.paymentMethod,
-      params.subtotal,
-      params.serviceFee,
-      params.total,
+      subtotal,
+      serviceFee,
+      total,
       now,
       now
     );
-
-    const menuRows = db.prepare('SELECT id, slug FROM menu_items WHERE stall_id = ?').all(stallId);
-    const menuIdByKey = new Map<string, string>();
-    for (const m of menuRows) {
-      const mId = String(m.id);
-      menuIdByKey.set(mId, mId);
-      if (m.slug) menuIdByKey.set(String(m.slug), mId);
-    }
 
     const insertItem = db.prepare(
       `INSERT INTO order_items (
         id, order_id, menu_item_id, item_slug, item_name, unit_price, quantity, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     );
-    for (const item of params.items) {
+    for (const item of trustedItems) {
       insertItem.run(
         crypto.randomUUID(),
         orderId,
-        menuIdByKey.get(item.menuItemId) ?? null,
+        String(menuByKey.get(item.menuItemId)!.id),
         item.menuItemId,
         item.name,
         item.price,
@@ -698,34 +725,25 @@ export async function createOrder(params: {
   });
 }
 
-export async function advanceOrderStatus(
-  userId: string,
-  orderId: string
-): Promise<{ order: Order; user: UserProfile; unlockedVoucher: Voucher | null } | null> {
+export async function updateSellerOrderStatus(
+  stallId: string,
+  orderId: string,
+  nextStatus: OrderStatus
+): Promise<SellerOrderUpdateResult> {
   return withTransaction((db) => {
     const row = db
       .prepare(
-        'SELECT * FROM orders WHERE profile_id = ? AND (order_code = ? OR id = ?) LIMIT 1'
+        'SELECT * FROM orders WHERE stall_id = ? AND (order_code = ? OR id = ?) LIMIT 1'
       )
-      .get(userId, orderId, orderId);
-    if (!row) return null;
+      .get(stallId, orderId, orderId);
+    if (!row) return { success: false, reason: 'not-found' };
 
     const dbOrderId = String(row.id);
-    const items = db.prepare('SELECT * FROM order_items WHERE order_id = ?').all(dbOrderId);
-
     const currentStatus = String(row.status);
-    let nextStatus: OrderStatus;
-    if (currentStatus === 'Preparing') {
-      nextStatus = 'Ready';
-    } else if (currentStatus === 'Ready') {
-      nextStatus = 'Completed';
-    } else {
-      const currentUser = db.prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1').get(userId);
-      return {
-        order: mapOrderRow(row, items),
-        user: mapProfileRow(currentUser!),
-        unlockedVoucher: null,
-      };
+    const expectedStatus =
+      currentStatus === 'Preparing' ? 'Ready' : currentStatus === 'Ready' ? 'Completed' : null;
+    if (expectedStatus !== nextStatus) {
+      return { success: false, reason: 'invalid-transition' };
     }
 
     const now = new Date().toISOString();
@@ -736,8 +754,12 @@ export async function advanceOrderStatus(
     );
 
     let unlockedVoucher: Voucher | null = null;
-    if (nextStatus === 'Completed') {
-      const userRow = db.prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1').get(userId)!;
+    const userId = row.profile_id ? String(row.profile_id) : null;
+    if (nextStatus === 'Completed' && userId) {
+      const userRow = db.prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1').get(userId);
+      if (!userRow) {
+        return { success: true, status: nextStatus, unlockedVoucher: null };
+      }
       const nextCompleted = Number(userRow.completed_orders ?? 0) + 1;
       let nextAvailable = Number(userRow.available_vouchers ?? 0);
 
@@ -765,11 +787,9 @@ export async function advanceOrderStatus(
       ).run(nextCompleted, nextAvailable, userId);
     }
 
-    const updatedOrder = db.prepare('SELECT * FROM orders WHERE id = ? LIMIT 1').get(dbOrderId)!;
-    const updatedUser = db.prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1').get(userId)!;
     return {
-      order: mapOrderRow(updatedOrder, items),
-      user: mapProfileRow(updatedUser),
+      success: true,
+      status: nextStatus,
       unlockedVoucher,
     };
   });
@@ -972,10 +992,28 @@ export async function getAdminOverview() {
   };
 }
 
-export async function getSellerOverview(stallId: string) {
+function mapSellerMenuItem(row: SqlRow, publicStallId: string): SellerMenuItem {
+  return {
+    id: row.slug ? String(row.slug) : String(row.id),
+    stallId: publicStallId,
+    name: String(row.name),
+    price: Number(row.price),
+    category: String(row.category) as Exclude<FoodCategory, 'All'>,
+    description: row.description ? String(row.description) : '',
+    shortTag: row.short_tag ? String(row.short_tag) : undefined,
+    popular: Boolean(row.popular),
+    prepMinutes: Number(row.prep_minutes ?? 8),
+    accentColor: row.accent_color ? String(row.accent_color) : '#F59E0B',
+    emoji: row.emoji ? String(row.emoji) : '🍽️',
+    isAvailable: Boolean(row.is_available),
+    imageUrl: row.image_url ? String(row.image_url) : null,
+  };
+}
+
+export async function getSellerOverview(stallId: string): Promise<SellerDashboardData> {
   const db = getDb();
-  const stall = db
-    .prepare('SELECT id, name, is_open, location FROM stalls WHERE id = ? LIMIT 1')
+  const stallRow = db
+    .prepare('SELECT id, slug, name, is_open, location FROM stalls WHERE id = ? LIMIT 1')
     .get(stallId);
   const orders = db
     .prepare('SELECT count(*) AS count FROM orders WHERE stall_id = ?')
@@ -986,36 +1024,167 @@ export async function getSellerOverview(stallId: string) {
   const menu = db
     .prepare('SELECT count(*) AS count FROM menu_items WHERE stall_id = ?')
     .get(stallId);
-  const recentOrders = db
+  const menuRows = db
+    .prepare('SELECT * FROM menu_items WHERE stall_id = ? ORDER BY name ASC')
+    .all(stallId);
+  const recentOrderRows = db
     .prepare(
-      `SELECT id, order_code, status, total_amount, created_at
-       FROM orders
-       WHERE stall_id = ?
-       ORDER BY created_at DESC
-       LIMIT 10`
+      `SELECT o.*, p.full_name AS customer_name
+       FROM orders o
+       LEFT JOIN profiles p ON p.id = o.profile_id
+       WHERE o.stall_id = ?
+       ORDER BY o.created_at DESC
+       LIMIT 50`
     )
-    .all(stallId) as Array<{
-    id: string;
-    order_code: string | null;
-    status: string;
-    total_amount: number | string;
-    created_at: Date | string;
-  }>;
+    .all(stallId);
+  const selectItems = db.prepare('SELECT * FROM order_items WHERE order_id = ? ORDER BY id');
+  const itemsByOrder = new Map<string, SqlRow[]>();
+  for (const order of recentOrderRows) {
+    itemsByOrder.set(String(order.id), selectItems.all(String(order.id)));
+  }
+  const publicStallId = stallRow?.slug ? String(stallRow.slug) : stallId;
+  const recentOrders: SellerOrder[] = recentOrderRows.map((row) => ({
+    id: String(row.id),
+    orderCode: row.order_code ? String(row.order_code) : null,
+    customerName: row.customer_name ? String(row.customer_name) : 'Customer',
+    status: String(row.status) as OrderStatus,
+    paymentMethod: String(row.payment_method) as PaymentMethod,
+    totalAmount: Number(row.total_amount),
+    createdAt: toIso(row.created_at),
+    items: (itemsByOrder.get(String(row.id)) ?? []).map((item) => ({
+      id: String(item.id),
+      name: String(item.item_name),
+      unitPrice: Number(item.unit_price),
+      quantity: Number(item.quantity),
+      notes: item.notes ? String(item.notes) : '',
+    })),
+  }));
 
   return {
-    stall: stall
+    stall: stallRow
       ? {
-          id: String(stall.id),
-          name: String(stall.name),
-          is_open: Boolean(stall.is_open),
-          location: stall.location ? String(stall.location) : null,
+          id: publicStallId,
+          name: String(stallRow.name),
+          isOpen: Boolean(stallRow.is_open),
+          location: stallRow.location ? String(stallRow.location) : 'Campus Canteen',
         }
       : null,
     orders: Number(orders?.count ?? 0),
     revenue: Number(revenue?.total ?? 0),
     menuItems: Number(menu?.count ?? 0),
+    menu: menuRows.map((row) => mapSellerMenuItem(row, publicStallId)),
     recentOrders,
   };
+}
+
+export async function createSellerMenuItem(
+  stallId: string,
+  input: SellerMenuItemInput
+): Promise<SellerMenuItem> {
+  const id = crypto.randomUUID();
+  const nameSlug =
+    input.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'menu-item';
+  const slug = `${nameSlug}-${id.slice(0, 8)}`;
+  const db = getDb();
+  db.prepare(
+    `INSERT INTO menu_items (
+       id, slug, stall_id, name, category, price, description, is_available,
+       short_tag, popular, prep_minutes, accent_color, emoji, image_url
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, '#F59E0B', ?, ?)`
+  ).run(
+    id,
+    slug,
+    stallId,
+    input.name,
+    input.category,
+    input.price,
+    input.description,
+    input.isAvailable ? 1 : 0,
+    input.prepMinutes,
+    input.emoji,
+    input.imageUrl ?? null
+  );
+  const row = db.prepare('SELECT * FROM menu_items WHERE id = ? LIMIT 1').get(id)!;
+  const stall = db.prepare('SELECT slug FROM stalls WHERE id = ? LIMIT 1').get(stallId);
+  return mapSellerMenuItem(row, stall?.slug ? String(stall.slug) : stallId);
+}
+
+export async function getSellerMenuItem(
+  stallId: string,
+  itemId: string
+): Promise<SellerMenuItem | null> {
+  const db = getDb();
+  const row = db
+    .prepare('SELECT * FROM menu_items WHERE stall_id = ? AND (id = ? OR slug = ?) LIMIT 1')
+    .get(stallId, itemId, itemId);
+  if (!row) return null;
+  const stall = db.prepare('SELECT slug FROM stalls WHERE id = ? LIMIT 1').get(stallId);
+  return mapSellerMenuItem(row, stall?.slug ? String(stall.slug) : stallId);
+}
+
+export async function updateSellerMenuItem(
+  stallId: string,
+  itemId: string,
+  input: SellerMenuItemInput
+): Promise<SellerMenuItem | null> {
+  const db = getDb();
+  const result = db
+    .prepare(
+      `UPDATE menu_items
+       SET name = ?, category = ?, price = ?, description = ?,
+           prep_minutes = ?, emoji = ?, is_available = ?,
+           image_url = COALESCE(?, image_url)
+       WHERE stall_id = ? AND (id = ? OR slug = ?)`
+    )
+    .run(
+      input.name,
+      input.category,
+      input.price,
+      input.description,
+      input.prepMinutes,
+      input.emoji,
+      input.isAvailable ? 1 : 0,
+      input.imageUrl ?? null,
+      stallId,
+      itemId,
+      itemId
+    );
+  if (result.changes !== 1) return null;
+  const row = db
+    .prepare('SELECT * FROM menu_items WHERE stall_id = ? AND (id = ? OR slug = ?) LIMIT 1')
+    .get(stallId, itemId, itemId)!;
+  const stall = db.prepare('SELECT slug FROM stalls WHERE id = ? LIMIT 1').get(stallId);
+  return mapSellerMenuItem(row, stall?.slug ? String(stall.slug) : stallId);
+}
+
+export async function deleteSellerMenuItem(stallId: string, itemId: string): Promise<boolean> {
+  return withTransaction((db) => {
+    const item = db
+      .prepare('SELECT id FROM menu_items WHERE stall_id = ? AND (id = ? OR slug = ?) LIMIT 1')
+      .get(stallId, itemId, itemId);
+    if (!item) return false;
+    db.prepare('UPDATE order_items SET menu_item_id = NULL WHERE menu_item_id = ?').run(
+      String(item.id)
+    );
+    const deleted = db
+      .prepare('DELETE FROM menu_items WHERE id = ? AND stall_id = ?')
+      .run(String(item.id), stallId);
+    return deleted.changes === 1;
+  });
+}
+
+export async function updateSellerStallStatus(
+  stallId: string,
+  isOpen: boolean
+): Promise<boolean> {
+  const result = getDb()
+    .prepare('UPDATE stalls SET is_open = ? WHERE id = ?')
+    .run(isOpen ? 1 : 0, stallId);
+  return result.changes === 1;
 }
 
 export async function getAdminUsers() {

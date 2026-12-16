@@ -11,6 +11,14 @@ import { getFirstName } from '@/lib/format';
 export default function WelcomePage() {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
+  const dashboardHref =
+    user?.role === 'admin' ? '/admin' : user?.role === 'seller' ? '/seller' : '/home';
+  const dashboardLabel =
+    user?.role === 'admin'
+      ? 'Go to Admin →'
+      : user?.role === 'seller'
+        ? 'Open Seller Dashboard →'
+        : 'Go to Home →';
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#111827] dark:bg-[#0B1120] dark:text-[#FAF8F5]">
@@ -41,14 +49,14 @@ export default function WelcomePage() {
 
           {user && (
             <Link
-              href="/home"
+              href={dashboardHref}
               className="type-label flex min-h-[48px] items-center justify-between rounded-2xl border border-amber-300 bg-[#FBF0D9] px-4 py-3 text-[#111827] transition duration-200 hover:brightness-95 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-200"
             >
               <span className="inline-flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-amber-600 dark:text-[#F5B82E]" />
                 Signed in as {getFirstName(user.fullName)}
               </span>
-              <span>Go to Home →</span>
+              <span>{dashboardLabel}</span>
             </Link>
           )}
 

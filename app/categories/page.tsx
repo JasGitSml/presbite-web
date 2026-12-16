@@ -5,10 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Plus, Search, UtensilsCrossed } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { FoodDetailModal } from '@/components/FoodDetailModal';
+import { MenuItemPhoto } from '@/components/MenuItemPhoto';
 import { PageHeader } from '@/components/PageHeader';
 import { useCart } from '@/context/CartContext';
+import { useStalls } from '@/context/StallsContext';
 import { useToast } from '@/context/ToastContext';
-import { SEED_STALLS } from '@/data/seed';
 import { formatRupiah } from '@/lib/format';
 import { FoodCategory, MenuItem, Stall } from '@/types';
 
@@ -18,6 +19,7 @@ function CategoriesContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { addItem } = useCart();
+  const { stalls, isLoading, error, refreshStalls } = useStalls();
   const { showToast } = useToast();
 
   const initialCat = (searchParams.get('category') as FoodCategory) || 'All';
@@ -57,7 +59,7 @@ function CategoriesContent() {
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list: Array<{ item: MenuItem; stall: Stall }> = [];
-    for (const stall of SEED_STALLS) {
+    for (const stall of stalls) {
       for (const item of stall.items) {
         const matchesCat = activeCategory === 'All' || item.category === activeCategory;
         const matchesSearch =
@@ -71,7 +73,7 @@ function CategoriesContent() {
       }
     }
     return list;
-  }, [activeCategory, searchQuery]);
+  }, [activeCategory, searchQuery, stalls]);
 
   const withViewTransition = (update: () => void) => {
     const doc = document as Document & { startViewTransition?: (callback: () => void) => unknown };
@@ -150,12 +152,18 @@ function CategoriesContent() {
             <UtensilsCrossed className="h-6 w-6" />
           </div>
           <h2 className="type-section mt-4 text-[#111827] dark:text-[#FAF8F5]">
-            {activeCategory === 'Snacks'
-              ? 'No snacks available right now'
-              : `No ${activeCategory.toLowerCase()} items match right now`}
+            {isLoading
+              ? 'Loading the live menu...'
+              : error
+                ? 'Could not load the live menu'
+                : activeCategory === 'Snacks'
+                  ? 'No snacks available right now'
+                  : `No ${activeCategory.toLowerCase()} items match right now`}
           </h2>
           <p className="type-caption mt-1.5 text-slate-500 dark:text-slate-400">
-            Try another category for your next bite
+            {isLoading
+              ? 'Menu items will appear here as soon as they load.'
+              : error ?? 'Try another category for your next bite.'}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <button
@@ -175,6 +183,15 @@ function CategoriesContent() {
                 className="pb-btn-outline"
               >
                 Clear search
+              </button>
+            )}
+            {error && (
+              <button
+                type="button"
+                onClick={() => void refreshStalls()}
+                className="pb-btn-outline"
+              >
+                Try loading again
               </button>
             )}
           </div>
@@ -198,9 +215,12 @@ function CategoriesContent() {
               className="pb-card animate-category-item flex cursor-pointer items-center justify-between gap-4 border border-stone-200/80 bg-white p-4 hover:border-[#F5B82E] dark:border-slate-800 dark:bg-slate-900"
             >
               <div className="flex items-center gap-4">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#E4ECE9] text-3xl dark:bg-slate-800">
-                  {item.emoji}
-                </div>
+                <MenuItemPhoto
+                  name={item.name}
+                  imageUrl={item.imageUrl}
+                  className="h-14 w-14"
+                  sizes="56px"
+                />
                 <div className="min-w-0">
                   <p className="type-label text-[#111827] dark:text-[#FAF8F5]">
                     {item.name}

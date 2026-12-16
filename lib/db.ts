@@ -9,6 +9,10 @@ import {
   OrderStatus,
   PaymentMethod,
   RedemptionRecord,
+  SellerDashboardData,
+  SellerMenuItem,
+  SellerMenuItemInput,
+  SellerOrderUpdateResult,
   Stall,
   StallReview,
   UserProfile,
@@ -280,6 +284,7 @@ interface RawMenuItemRow {
   prep_minutes: number;
   accent_color: string | null;
   emoji: string | null;
+  image_url: string | null;
 }
 
 interface RawReviewRow {
@@ -317,6 +322,7 @@ function mapStallRows(
       prepMinutes: item.prep_minutes ?? 8,
       accentColor: item.accent_color ?? '#F59E0B',
       emoji: item.emoji ?? '🍽️',
+      imageUrl: item.image_url ?? null,
     });
     itemsByStall.set(item.stall_id, list);
   }
@@ -510,6 +516,39 @@ export async function createOrder(params: {
       throw new Error('Stall not found.');
     }
 
+    const menuLookupRes = await client.query<{
+      id: string;
+      slug: string | null;
+      name: string;
+      price: number;
+    }>(
+      `SELECT id, slug, name, price
+       FROM public.menu_items
+       WHERE stall_id = $1 AND is_available = true`,
+      [stallRow.id]
+    );
+    const menuByKey = new Map<string, (typeof menuLookupRes.rows)[number]>();
+    for (const menuItem of menuLookupRes.rows) {
+      menuByKey.set(menuItem.id, menuItem);
+      if (menuItem.slug) menuByKey.set(menuItem.slug, menuItem);
+    }
+    const trustedItems = params.items.map((item) => {
+      const menuItem = menuByKey.get(item.menuItemId);
+      if (!menuItem) throw new Error('A menu item is no longer available.');
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+        throw new Error('An order item has an invalid quantity.');
+      }
+      return {
+        ...item,
+        menuItemId: menuItem.slug ?? menuItem.id,
+        name: menuItem.name,
+        price: Number(menuItem.price),
+      };
+    });
+    const subtotal = trustedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const serviceFee = params.serviceFee;
+    const total = subtotal + serviceFee;
+
     let orderRow: RawOrderRow | undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
       const randomCode = Math.floor(1000 + Math.random() * 9000);
@@ -539,9 +578,9 @@ export async function createOrder(params: {
           params.stallName,
           params.pickupLocation,
           params.paymentMethod,
-          params.subtotal,
-          params.serviceFee,
-          params.total,
+          subtotal,
+          serviceFee,
+          total,
         ]
       );
       orderRow = inserted.rows[0];
@@ -552,19 +591,9 @@ export async function createOrder(params: {
       throw new Error('Unable to generate order code.');
     }
 
-    const menuLookupRes = await client.query<{ id: string; slug: string | null }>(
-      'SELECT id, slug FROM public.menu_items WHERE stall_id = $1',
-      [stallRow.id]
-    );
-    const menuUuidByKey = new Map<string, string>();
-    for (const m of menuLookupRes.rows) {
-      menuUuidByKey.set(m.id, m.id);
-      if (m.slug) menuUuidByKey.set(m.slug, m.id);
-    }
-
     const insertedItems: RawOrderItemRow[] = [];
-    for (const item of params.items) {
-      const menuUuid = menuUuidByKey.get(item.menuItemId) ?? null;
+    for (const item of trustedItems) {
+      const menuUuid = menuByKey.get(item.menuItemId)?.id ?? null;
       const itemRes = await client.query<RawOrderItemRow>(
         `INSERT INTO public.order_items (
           order_id, menu_item_id, item_slug, item_name, unit_price, quantity, notes
@@ -587,58 +616,47 @@ export async function createOrder(params: {
   });
 }
 
-export async function advanceOrderStatus(
-  userId: string,
-  orderId: string
-): Promise<{ order: Order; user: UserProfile; unlockedVoucher: Voucher | null } | null> {
-  if (!hasDatabaseUrl()) return (await getSqliteDb()).advanceOrderStatus(userId, orderId);
+export async function updateSellerOrderStatus(
+  stallId: string,
+  orderId: string,
+  nextStatus: OrderStatus
+): Promise<SellerOrderUpdateResult> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).updateSellerOrderStatus(stallId, orderId, nextStatus);
+  }
   return withTransaction(async (client) => {
     const orderRes = await client.query<RawOrderRow>(
       `SELECT * FROM public.orders
-       WHERE profile_id = $1 AND (order_code = $2 OR id::text = $2)
+       WHERE stall_id = $1 AND (order_code = $2 OR id::text = $2)
        FOR UPDATE`,
-      [userId, orderId]
+      [stallId, orderId]
     );
     const row = orderRes.rows[0];
-    if (!row) return null;
+    if (!row) return { success: false, reason: 'not-found' };
 
-    const itemsRes = await client.query<RawOrderItemRow>(
-      'SELECT * FROM public.order_items WHERE order_id = $1',
-      [row.id]
-    );
-
-    let nextStatus: OrderStatus = row.status as OrderStatus;
-    if (row.status === 'Preparing') {
-      nextStatus = 'Ready';
-    } else if (row.status === 'Ready') {
-      nextStatus = 'Completed';
-    } else {
-      const currentUserRes = await client.query<RawProfileRow>(
-        'SELECT * FROM public.profiles WHERE id = $1 LIMIT 1',
-        [userId]
-      );
-      return {
-        order: mapOrderRow(row, itemsRes.rows),
-        user: mapProfileRow(currentUserRes.rows[0]),
-        unlockedVoucher: null,
-      };
+    const expectedStatus =
+      row.status === 'Preparing' ? 'Ready' : row.status === 'Ready' ? 'Completed' : null;
+    if (expectedStatus !== nextStatus) {
+      return { success: false, reason: 'invalid-transition' };
     }
 
-    const updatedOrderRes = await client.query<RawOrderRow>(
+    await client.query(
       `UPDATE public.orders
        SET status = $1, updated_at = now()
-       WHERE id = $2
-       RETURNING *`,
+       WHERE id = $2`,
       [nextStatus, row.id]
     );
 
     let unlockedVoucher: Voucher | null = null;
-    if (nextStatus === 'Completed') {
+    if (nextStatus === 'Completed' && row.profile_id) {
       const userRes = await client.query<RawProfileRow>(
         'SELECT * FROM public.profiles WHERE id = $1 FOR UPDATE',
-        [userId]
+        [row.profile_id]
       );
       const userRow = userRes.rows[0];
+      if (!userRow) {
+        return { success: true, status: nextStatus, unlockedVoucher: null };
+      }
       const nextCompleted = userRow.completed_orders + 1;
       let nextAvailable = userRow.available_vouchers;
 
@@ -656,7 +674,7 @@ export async function advanceOrderStatus(
             profile_id, reward_name, milestone_orders, status, unlocked_at
           ) VALUES ($1, 'Free Iced Tea', $2, 'available', now())
           RETURNING *`,
-          [userId, nextCompleted]
+          [row.profile_id, nextCompleted]
         );
         const v = voucherRes.rows[0];
         unlockedVoucher = {
@@ -673,18 +691,13 @@ export async function advanceOrderStatus(
         `UPDATE public.profiles
          SET completed_orders = $1, available_vouchers = $2
          WHERE id = $3`,
-        [nextCompleted, nextAvailable, userId]
+        [nextCompleted, nextAvailable, row.profile_id]
       );
     }
 
-    const updatedUserRes = await client.query<RawProfileRow>(
-      'SELECT * FROM public.profiles WHERE id = $1 LIMIT 1',
-      [userId]
-    );
-
     return {
-      order: mapOrderRow(updatedOrderRes.rows[0], itemsRes.rows),
-      user: mapProfileRow(updatedUserRes.rows[0]),
+      success: true,
+      status: nextStatus,
       unlockedVoucher,
     };
   });
@@ -910,23 +923,233 @@ export async function getAdminOverview() {
   };
 }
 
-export async function getSellerOverview(stallId: string) {
+function mapSellerMenuItem(item: RawMenuItemRow, publicStallId: string): SellerMenuItem {
+  return {
+    id: item.slug ?? item.id,
+    stallId: publicStallId,
+    name: item.name,
+    price: Number(item.price),
+    category: item.category as Exclude<FoodCategory, 'All'>,
+    description: item.description ?? '',
+    shortTag: item.short_tag ?? undefined,
+    popular: Boolean(item.popular),
+    prepMinutes: Number(item.prep_minutes ?? 8),
+    accentColor: item.accent_color ?? '#F59E0B',
+    emoji: item.emoji ?? '🍽️',
+    isAvailable: Boolean(item.is_available),
+    imageUrl: item.image_url ?? null,
+  };
+}
+
+export async function getSellerOverview(stallId: string): Promise<SellerDashboardData> {
   if (!hasDatabaseUrl()) return (await getSqliteDb()).getSellerOverview(stallId);
   const pool = getPool();
-  const [stall, orders, revenue, menu, recentOrders] = await Promise.all([
-    pool.query(`SELECT id, name, is_open, location FROM public.stalls WHERE id = $1 LIMIT 1`, [stallId]),
-    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.orders WHERE stall_id = $1`, [stallId]),
-    pool.query<{ total: string | null }>(`SELECT COALESCE(sum(total_amount), 0)::text AS total FROM public.orders WHERE stall_id = $1`, [stallId]),
-    pool.query<{ count: string }>(`SELECT count(*)::text AS count FROM public.menu_items WHERE stall_id = $1`, [stallId]),
-    pool.query<{ id: string; order_code: string | null; status: string; total_amount: number | string; created_at: Date | string }>(`SELECT id, order_code, status, total_amount, created_at FROM public.orders WHERE stall_id = $1 ORDER BY created_at DESC LIMIT 10`, [stallId]),
+  const [stallRes, ordersRes, revenueRes, menuRes, recentOrdersRes] = await Promise.all([
+    pool.query<RawStallRow>('SELECT * FROM public.stalls WHERE id = $1 LIMIT 1', [stallId]),
+    pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM public.orders WHERE stall_id = $1',
+      [stallId]
+    ),
+    pool.query<{ total: string | null }>(
+      'SELECT COALESCE(sum(total_amount), 0)::text AS total FROM public.orders WHERE stall_id = $1',
+      [stallId]
+    ),
+    pool.query<RawMenuItemRow>(
+      'SELECT * FROM public.menu_items WHERE stall_id = $1 ORDER BY name ASC',
+      [stallId]
+    ),
+    pool.query<RawOrderRow & { customer_name: string | null }>(
+      `SELECT o.*, p.full_name AS customer_name
+       FROM public.orders o
+       LEFT JOIN public.profiles p ON p.id = o.profile_id
+       WHERE o.stall_id = $1
+       ORDER BY o.created_at DESC
+       LIMIT 50`,
+      [stallId]
+    ),
   ]);
+  const orderIds = recentOrdersRes.rows.map((order) => order.id);
+  const orderItemsRes = orderIds.length
+    ? await pool.query<RawOrderItemRow>(
+        'SELECT * FROM public.order_items WHERE order_id = ANY($1::uuid[]) ORDER BY id',
+        [orderIds]
+      )
+    : { rows: [] as RawOrderItemRow[] };
+  const itemsByOrder = new Map<string, RawOrderItemRow[]>();
+  for (const item of orderItemsRes.rows) {
+    const items = itemsByOrder.get(item.order_id) ?? [];
+    items.push(item);
+    itemsByOrder.set(item.order_id, items);
+  }
+  const stall = stallRes.rows[0];
+  const menu = menuRes.rows.map((item) => mapSellerMenuItem(item, stall?.slug ?? stallId));
+  const recentOrders = recentOrdersRes.rows.map((row) => ({
+    id: row.id,
+    orderCode: row.order_code,
+    customerName: row.customer_name ?? 'Customer',
+    status: row.status as OrderStatus,
+    paymentMethod: row.payment_method as PaymentMethod,
+    totalAmount: Number(row.total_amount),
+    createdAt: toIso(row.created_at),
+    items: (itemsByOrder.get(row.id) ?? []).map((item) => ({
+      id: item.id,
+      name: item.item_name,
+      unitPrice: Number(item.unit_price),
+      quantity: Number(item.quantity),
+      notes: item.notes ?? '',
+    })),
+  }));
   return {
-    stall: stall.rows[0] ?? null,
-    orders: Number(orders.rows[0]?.count ?? 0),
-    revenue: Number(revenue.rows[0]?.total ?? 0),
-    menuItems: Number(menu.rows[0]?.count ?? 0),
-    recentOrders: recentOrders.rows,
+    stall: stall
+      ? {
+          id: stall.slug ?? stall.id,
+          name: stall.name,
+          isOpen: Boolean(stall.is_open),
+          location: stall.location ?? 'Campus Canteen',
+        }
+      : null,
+    orders: Number(ordersRes.rows[0]?.count ?? 0),
+    revenue: Number(revenueRes.rows[0]?.total ?? 0),
+    menuItems: menu.length,
+    menu,
+    recentOrders,
   };
+}
+
+export async function createSellerMenuItem(
+  stallId: string,
+  input: SellerMenuItemInput
+): Promise<SellerMenuItem> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).createSellerMenuItem(stallId, input);
+  }
+  const id = crypto.randomUUID();
+  const nameSlug = input.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'menu-item';
+  const slug = `${nameSlug}-${id.slice(0, 8)}`;
+  const result = await getPool().query<RawMenuItemRow>(
+    `INSERT INTO public.menu_items (
+       id, slug, stall_id, name, category, price, description, is_available,
+       short_tag, popular, prep_minutes, accent_color, emoji, image_url
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, false, $9, '#F59E0B', $10, $11)
+     RETURNING *`,
+    [
+      id,
+      slug,
+      stallId,
+      input.name,
+      input.category,
+      input.price,
+      input.description,
+      input.isAvailable,
+      input.prepMinutes,
+      input.emoji,
+      input.imageUrl ?? null,
+    ]
+  );
+  const stall = await getPool().query<{ slug: string | null }>(
+    'SELECT slug FROM public.stalls WHERE id = $1 LIMIT 1',
+    [stallId]
+  );
+  return mapSellerMenuItem(result.rows[0], stall.rows[0]?.slug ?? stallId);
+}
+
+export async function getSellerMenuItem(
+  stallId: string,
+  itemId: string
+): Promise<SellerMenuItem | null> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).getSellerMenuItem(stallId, itemId);
+  }
+  const result = await getPool().query<RawMenuItemRow>(
+    'SELECT * FROM public.menu_items WHERE stall_id = $1 AND (id::text = $2 OR slug = $2) LIMIT 1',
+    [stallId, itemId]
+  );
+  const item = result.rows[0];
+  if (!item) return null;
+  const stall = await getPool().query<{ slug: string | null }>(
+    'SELECT slug FROM public.stalls WHERE id = $1 LIMIT 1',
+    [stallId]
+  );
+  return mapSellerMenuItem(item, stall.rows[0]?.slug ?? stallId);
+}
+
+export async function updateSellerMenuItem(
+  stallId: string,
+  itemId: string,
+  input: SellerMenuItemInput
+): Promise<SellerMenuItem | null> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).updateSellerMenuItem(stallId, itemId, input);
+  }
+  const result = await getPool().query<RawMenuItemRow>(
+    `UPDATE public.menu_items
+     SET name = $1, category = $2, price = $3, description = $4,
+        prep_minutes = $5, emoji = $6, is_available = $7,
+        image_url = COALESCE($8, image_url)
+    WHERE stall_id = $9 AND (id::text = $10 OR slug = $10)
+     RETURNING *`,
+    [
+      input.name,
+      input.category,
+      input.price,
+      input.description,
+      input.prepMinutes,
+      input.emoji,
+      input.isAvailable,
+      input.imageUrl ?? null,
+      stallId,
+      itemId,
+    ]
+  );
+  const item = result.rows[0];
+  if (!item) return null;
+  const stall = await getPool().query<{ slug: string | null }>(
+    'SELECT slug FROM public.stalls WHERE id = $1 LIMIT 1',
+    [stallId]
+  );
+  return mapSellerMenuItem(item, stall.rows[0]?.slug ?? stallId);
+}
+
+export async function deleteSellerMenuItem(stallId: string, itemId: string): Promise<boolean> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).deleteSellerMenuItem(stallId, itemId);
+  }
+  return withTransaction(async (client) => {
+    const item = await client.query<{ id: string }>(
+      `SELECT id FROM public.menu_items
+       WHERE stall_id = $1 AND (id::text = $2 OR slug = $2)
+       FOR UPDATE`,
+      [stallId, itemId]
+    );
+    if (!item.rows[0]) return false;
+    await client.query(
+      'UPDATE public.order_items SET menu_item_id = NULL WHERE menu_item_id = $1',
+      [item.rows[0].id]
+    );
+    await client.query(
+      'DELETE FROM public.menu_items WHERE id = $1 AND stall_id = $2',
+      [item.rows[0].id, stallId]
+    );
+    return true;
+  });
+}
+
+export async function updateSellerStallStatus(
+  stallId: string,
+  isOpen: boolean
+): Promise<boolean> {
+  if (!hasDatabaseUrl()) {
+    return (await getSqliteDb()).updateSellerStallStatus(stallId, isOpen);
+  }
+  const result = await getPool().query(
+    'UPDATE public.stalls SET is_open = $1 WHERE id = $2 RETURNING id',
+    [isOpen, stallId]
+  );
+  return result.rows.length === 1;
 }
 
 export async function getAdminUsers() {

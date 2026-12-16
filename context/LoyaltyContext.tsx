@@ -43,11 +43,22 @@ export function LoyaltyProvider({ children }: { children: React.ReactNode }) {
         };
         setVouchers(data.vouchers);
         setRedemptions(data.redemptions);
+        setUser((current) =>
+          !current ||
+          (current.completedOrders === data.completedOrders &&
+            current.availableVouchers === data.availableVouchers)
+            ? current
+            : {
+                ...current,
+                completedOrders: data.completedOrders,
+                availableVouchers: data.availableVouchers,
+              }
+        );
       }
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [setUser, user]);
 
   useEffect(() => {
     void refreshLoyalty();

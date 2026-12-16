@@ -6,8 +6,8 @@ import { CheckCircle2, ShieldCheck, Store } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
 import { useLoyalty } from '@/context/LoyaltyContext';
+import { useStalls } from '@/context/StallsContext';
 import { useToast } from '@/context/ToastContext';
-import { SEED_STALLS } from '@/data/seed';
 import { getMilestoneProgress } from '@/lib/format';
 import { RedemptionRecord, Stall } from '@/types';
 
@@ -16,6 +16,12 @@ type RedeemStep = 'choose-stall' | 'confirm-reward' | 'show-code' | 'confirmed';
 export default function RedeemVoucherPage() {
   const { completedOrders, availableVouchers, vouchers, redemptions, redeemVoucher } =
     useLoyalty();
+  const {
+    stalls,
+    isLoading: isLoadingStalls,
+    error: stallsError,
+    refreshStalls,
+  } = useStalls();
   const { showToast } = useToast();
 
   const [step, setStep] = useState<RedeemStep>('choose-stall');
@@ -203,7 +209,22 @@ export default function RedeemVoucherPage() {
             </h3>
 
             <div className="space-y-4">
-              {SEED_STALLS.map((stall) => (
+              {isLoadingStalls ? (
+                <p className="rounded-2xl border border-stone-200 bg-white p-4 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  Loading participating stalls...
+                </p>
+              ) : stallsError && stalls.length === 0 ? (
+                <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                  <p>{stallsError}</p>
+                  <button type="button" onClick={() => void refreshStalls()} className="pb-btn-outline mt-3">
+                    Try again
+                  </button>
+                </div>
+              ) : stalls.length === 0 ? (
+                <p className="rounded-2xl border border-stone-200 bg-white p-4 text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                  No participating stalls are available right now.
+                </p>
+              ) : stalls.map((stall) => (
                 <button
                   key={stall.id}
                   type="button"

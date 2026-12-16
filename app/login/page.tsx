@@ -61,6 +61,11 @@ export default function LoginPage() {
       return;
     }
 
+    if (result.user.role === 'seller') {
+      router.replace('/seller');
+      return;
+    }
+
     setLoggedInUser(result.user);
   };
 
@@ -92,7 +97,11 @@ export default function LoginPage() {
             onClick={() => router.push(loggedInUser?.role === 'admin' ? '/admin' : loggedInUser?.role === 'seller' ? '/seller' : '/home')}
             className="pb-btn-primary mt-6 w-full"
           >
-            Continue to Home
+            {loggedInUser.role === 'admin'
+              ? 'Continue to Admin'
+              : loggedInUser.role === 'seller'
+                ? 'Continue to Seller Dashboard'
+                : 'Continue to Home'}
           </button>
         </div>
       </AuthLayout>
@@ -108,7 +117,7 @@ export default function LoginPage() {
               Welcome back
             </h1>
             <p className="type-label mt-1 text-slate-600 dark:text-slate-400">
-              Login to pick up where you left off.
+              Sign in with your account email. Sellers go straight to their dashboard.
             </p>
           </div>
           <button

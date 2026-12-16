@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Store, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { MenuItemPhoto } from '@/components/MenuItemPhoto';
 import { useCart } from '@/context/CartContext';
 import { formatRupiah } from '@/lib/format';
 import { CartItem } from '@/types';
@@ -53,9 +54,12 @@ export default function CartPage() {
                   className="pb-card flex items-start justify-between gap-3 border border-stone-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#E4ECE9] text-2xl dark:bg-slate-800">
-                      {item.emoji}
-                    </div>
+                    <MenuItemPhoto
+                      name={item.name}
+                      imageUrl={item.imageUrl}
+                      className="h-12 w-12"
+                      sizes="48px"
+                    />
                     <div>
                       <h2 className="type-label font-semibold text-[#111827] dark:text-[#FAF8F5]">
                         {item.name}
