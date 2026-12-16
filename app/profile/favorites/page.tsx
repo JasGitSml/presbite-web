@@ -6,13 +6,14 @@ import { ChevronRight, Heart, Store } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
-import { SEED_STALLS } from '@/data/seed';
+import { useStalls } from '@/context/StallsContext';
 import { formatRupiah } from '@/lib/format';
 
 export default function FavoritesPage() {
   const { user, toggleFavorite } = useAuth();
+  const { stalls, isLoading, error, refreshStalls } = useStalls();
   const favIds = user?.favorites ?? [];
-  const favStalls = SEED_STALLS.filter((s) => favIds.includes(s.id));
+  const favStalls = stalls.filter((s) => favIds.includes(s.id));
 
   return (
     <AppShell>
@@ -24,7 +25,18 @@ export default function FavoritesPage() {
           backLabel="Back to profile"
         />
 
-        {favStalls.length === 0 ? (
+        {isLoading && stalls.length === 0 ? (
+          <p className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            Loading your favorite stalls...
+          </p>
+        ) : error && stalls.length === 0 ? (
+          <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+            <p>{error}</p>
+            <button type="button" onClick={() => void refreshStalls()} className="pb-btn-outline mt-4">
+              Try again
+            </button>
+          </div>
+        ) : favStalls.length === 0 ? (
           <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E4ECE9] text-[#111827] dark:bg-slate-800 dark:text-[#F5B82E]">
               <Heart className="h-6 w-6" />
@@ -55,7 +67,7 @@ export default function FavoritesPage() {
                       {stall.name}
                     </p>
                     <p className="type-caption text-slate-500 dark:text-slate-400">
-                      Open · From {formatRupiah(stall.startingFrom)}
+                      {stall.isOpen ? 'Open' : 'Closed'} · From {formatRupiah(stall.startingFrom)}
                     </p>
                   </div>
                 </Link>

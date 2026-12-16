@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChefHat,
-  Flame,
   MapPin,
   PackageCheck,
   Store,
@@ -16,7 +15,6 @@ import { AppShell } from '@/components/AppShell';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrdersContext';
-import { useToast } from '@/context/ToastContext';
 import { formatRupiah, getFirstName } from '@/lib/format';
 import { Order, OrderStatus } from '@/types';
 
@@ -29,12 +27,9 @@ const STATUS_INDEX: Record<OrderStatus, number> = {
 function OrderTrackingPage() {
   const params = useParams<{ id: string }>();
   const { user } = useAuth();
-  const { getOrderById, advanceOrder, refreshOrders } = useOrders();
-  const { showToast } = useToast();
+  const { getOrderById } = useOrders();
 
   const [fetchedOrder, setFetchedOrder] = useState<Order | null>(null);
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [justUnlockedMilestone, setJustUnlockedMilestone] = useState<number | null>(null);
 
   const order = getOrderById(params.id) ?? fetchedOrder;
 
@@ -88,36 +83,6 @@ function OrderTrackingPage() {
     },
   ];
 
-  const handleAdvance = async () => {
-    setIsUpdating(true);
-    await new Promise((r) => setTimeout(r, 350));
-    const res = await advanceOrder(order.id);
-    setIsUpdating(false);
-
-    if (res.error) {
-      showToast({ title: 'Could not update order', description: res.error, variant: 'error' });
-      return;
-    }
-
-    if (res.order) {
-      setFetchedOrder(res.order);
-      await refreshOrders();
-    }
-
-    if (res.unlockedVoucher) {
-      setJustUnlockedMilestone(res.unlockedVoucher.milestone);
-      showToast({
-        title: `${res.unlockedVoucher.milestone}-Order Milestone Reached!`,
-        description: 'You unlocked a new Free Iced Tea voucher on Bite Streak.',
-      });
-    } else if (res.order?.status === 'Completed') {
-      showToast({
-        title: 'Order completed!',
-        description: 'Your Bite Streak progress increased by +1 order.',
-      });
-    }
-  };
-
   return (
     <AppShell>
       <div className="animate-fade-up space-y-6">
@@ -168,27 +133,6 @@ function OrderTrackingPage() {
             <span>Order ID: {order.id}</span>
           </div>
         </div>
-
-        {/* Newly Unlocked Voucher Celebration */}
-        {justUnlockedMilestone && (
-          <Link
-            href="/streak"
-            className="flex items-center justify-between rounded-2xl border border-amber-300 bg-[#FBF0D9] p-4 text-[#111827] transition duration-200 hover:brightness-95 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200"
-          >
-            <div className="flex items-center gap-3">
-              <Flame className="h-6 w-6 text-amber-600 dark:text-[#F5B82E]" />
-              <div>
-                <p className="type-caption font-medium uppercase">
-                  {justUnlockedMilestone}-Order Milestone Unlocked!
-                </p>
-                <p className="type-caption">
-                  New Free Iced Tea voucher added to your Bite Streak.
-                </p>
-              </div>
-            </div>
-            <span className="type-caption font-medium">Redeem →</span>
-          </Link>
-        )}
 
         {/* Step-by-Step Progress */}
         <section className="rounded-2xl border border-stone-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
@@ -282,26 +226,17 @@ function OrderTrackingPage() {
           </div>
         </section>
 
-        {/* Interactive Progression CTA */}
         {order.status !== 'Completed' ? (
-          <button
-            type="button"
-            disabled={isUpdating}
-            data-loading={isUpdating ? 'true' : undefined}
-            onClick={handleAdvance}
-            className="pb-btn-primary w-full"
-          >
-            {isUpdating && (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-            )}
-            <span>
-              {isUpdating
-                ? 'Please wait...'
-                : order.status === 'Preparing'
-                ? 'Advance Order Status → Ready to pick up'
-                : "I've picked up my order"}
-            </span>
-          </button>
+          <div className="rounded-2xl border border-stone-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <p className="type-label font-semibold">
+              {order.status === 'Preparing'
+                ? 'The stall is preparing your order.'
+                : 'Your order is ready to pick up at the stall.'}
+            </p>
+            <p className="type-caption mt-1 text-slate-500 dark:text-slate-400">
+              The seller updates your order status. This page refreshes automatically.
+            </p>
+          </div>
         ) : (
           <div className="grid grid-cols-2 gap-4">
             <Link href="/streak" className="pb-btn-outline">

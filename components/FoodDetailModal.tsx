@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { Clock, Minus, Plus, X } from 'lucide-react';
+import { MenuItemPhoto } from '@/components/MenuItemPhoto';
 import { MenuItem, Stall } from '@/types';
 import { formatRupiah } from '@/lib/format';
 
@@ -59,9 +60,12 @@ export function FoodDetailModal({ item, stall, onClose, onAdd }: FoodDetailModal
 
         {/* Food hero card */}
         <div style={{ viewTransitionName: `food-${item.id.replace(/[^a-zA-Z0-9_-]/g, '-')}` }} className="flex items-center gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-[#E9EFEC] text-4xl dark:bg-slate-800">
-            <span aria-hidden="true">{item.emoji}</span>
-          </div>
+          <MenuItemPhoto
+            name={item.name}
+            imageUrl={item.imageUrl}
+            className="h-20 w-20"
+            sizes="80px"
+          />
           <div className="min-w-0 flex-1">
             <h2
               id="food-detail-title"

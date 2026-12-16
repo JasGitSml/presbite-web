@@ -16,7 +16,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useOrders } from '@/context/OrdersContext';
-import { SEED_STALLS } from '@/data/seed';
+import { useStalls } from '@/context/StallsContext';
 import { formatRupiah } from '@/lib/format';
 import { PaymentMethod } from '@/types';
 
@@ -36,6 +36,7 @@ export default function CheckoutPage() {
   const { user } = useAuth();
   const { items, stallId, stallName, subtotal, serviceFee, total, clearCart } = useCart();
   const { placeOrder } = useOrders();
+  const { stalls, isLoading: isLoadingStalls, error: stallError } = useStalls();
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     user?.defaultPayment ?? 'QRIS'
@@ -50,10 +51,18 @@ export default function CheckoutPage() {
     }
   }, [user?.defaultPayment]);
 
-  const stall = SEED_STALLS.find((s) => s.id === stallId);
+  const stall = stalls.find((s) => s.id === stallId);
 
   const handlePlaceOrder = async () => {
     if (!stallId || items.length === 0) return;
+    if (!stall || !stall.isOpen) {
+      setPaymentError(
+        stall
+          ? 'This stall is closed right now. Please try again when it reopens.'
+          : stallError ?? 'Could not verify this stall. Refresh the page and try again.'
+      );
+      return;
+    }
     setPaymentError(null);
     setIsPlacing(true);
     await new Promise((r) => setTimeout(r, 700));
@@ -133,7 +142,7 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={handlePlaceOrder}
-              disabled={isPlacing}
+              disabled={isPlacing || isLoadingStalls || !stall?.isOpen}
               data-loading={isPlacing ? 'true' : undefined}
               className="pb-btn-primary w-full"
             >
@@ -181,6 +190,15 @@ export default function CheckoutPage() {
               </p>
             </div>
           </div>
+          {isLoadingStalls ? (
+            <p className="type-caption mt-3 text-slate-500 dark:text-slate-400">
+              Checking stall availability...
+            </p>
+          ) : !stall?.isOpen ? (
+            <p role="alert" className="type-caption mt-3 text-rose-700 dark:text-rose-300">
+              {stall ? 'This stall is currently closed.' : stallError ?? 'This stall is unavailable.'}
+            </p>
+          ) : null}
         </section>
 
         {/* Payment Method Selector */}
@@ -286,7 +304,7 @@ export default function CheckoutPage() {
         <button
           type="button"
           onClick={handlePlaceOrder}
-          disabled={isPlacing}
+          disabled={isPlacing || isLoadingStalls || !stall?.isOpen}
           data-loading={isPlacing ? 'true' : undefined}
           className="pb-btn-primary w-full"
         >

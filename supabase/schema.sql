@@ -89,7 +89,8 @@ CREATE TABLE IF NOT EXISTS public.menu_items (
   popular boolean NOT NULL DEFAULT false,
   prep_minutes integer NOT NULL DEFAULT 8,
   accent_color text,
-  emoji text
+  emoji text,
+  image_url text
 );
 
 ALTER TABLE public.menu_items
@@ -98,7 +99,8 @@ ALTER TABLE public.menu_items
   ADD COLUMN IF NOT EXISTS popular boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS prep_minutes integer NOT NULL DEFAULT 8,
   ADD COLUMN IF NOT EXISTS accent_color text,
-  ADD COLUMN IF NOT EXISTS emoji text;
+  ADD COLUMN IF NOT EXISTS emoji text,
+  ADD COLUMN IF NOT EXISTS image_url text;
 
 CREATE UNIQUE INDEX IF NOT EXISTS menu_items_slug_idx
   ON public.menu_items (slug);

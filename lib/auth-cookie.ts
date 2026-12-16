@@ -19,3 +19,8 @@ export async function getCustomerSessionUserFromCookies(): Promise<UserProfile |
   const user = await getSessionUserFromCookies();
   return user?.role === 'user' ? user : null;
 }
+
+export async function getAssignedSellerSessionUserFromCookies(): Promise<UserProfile | null> {
+  const user = await getSessionUserFromCookies();
+  return user?.role === 'seller' && user.sellerStallId ? user : null;
+}

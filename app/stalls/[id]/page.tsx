@@ -14,11 +14,12 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { FoodDetailModal } from '@/components/FoodDetailModal';
+import { MenuItemPhoto } from '@/components/MenuItemPhoto';
 import { PageHeader } from '@/components/PageHeader';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { useStalls } from '@/context/StallsContext';
 import { useToast } from '@/context/ToastContext';
-import { SEED_STALLS } from '@/data/seed';
 import { formatRupiah } from '@/lib/format';
 import { MenuItem, Stall } from '@/types';
 
@@ -29,17 +30,18 @@ function StallDetailPage() {
   const router = useRouter();
   const { user, toggleFavorite } = useAuth();
   const { addItem, itemCount, total, stallId: cartStallId } = useCart();
+  const { stalls, isLoading, error, refreshStalls } = useStalls();
   const { showToast } = useToast();
 
   const stall = useMemo(
-    () => SEED_STALLS.find((s) => s.id === params.id) ?? SEED_STALLS[0],
-    [params.id]
+    () => stalls.find((s) => s.id === params.id),
+    [params.id, stalls]
   );
 
   const [activeTab, setActiveTab] = useState<StallTab>('Menu');
   const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
 
-  const isFavorite = user?.favorites.includes(stall.id) ?? false;
+  const isFavorite = stall ? user?.favorites.includes(stall.id) ?? false : false;
 
   const handleAddToCart = (
     item: MenuItem,
@@ -57,6 +59,33 @@ function StallDetailPage() {
       });
     }
   };
+
+  if (!stall) {
+    return (
+      <AppShell>
+        <div className="space-y-4">
+          <PageHeader title="Stall menu" backHref="/stalls" backLabel="Back to stalls" />
+          <div
+            role={error && !isLoading ? 'alert' : undefined}
+            className="rounded-2xl border border-stone-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900"
+          >
+            <p className="type-label text-[#111827] dark:text-[#FAF8F5]">
+              {isLoading ? 'Loading stall...' : error ?? 'This stall could not be found.'}
+            </p>
+            {!isLoading && error && (
+              <button
+                type="button"
+                onClick={() => void refreshStalls()}
+                className="pb-btn-outline mt-4"
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -97,8 +126,10 @@ function StallDetailPage() {
               <Store className="h-4 w-4" />
               {stall.pickupLabel}
             </span>
-            <span className="type-caption rounded-full bg-emerald-900 px-3 py-0.5 font-medium text-white">
-              Open
+            <span className={`type-caption rounded-full px-3 py-0.5 font-medium text-white ${
+              stall.isOpen ? 'bg-emerald-900' : 'bg-slate-700'
+            }`}>
+              {stall.isOpen ? 'Open' : 'Closed'}
             </span>
           </div>
           <h2 className="type-heading mt-4 text-[#111827]">{stall.name}</h2>
@@ -142,9 +173,12 @@ function StallDetailPage() {
                 className="pb-card flex w-full items-center justify-between gap-4 border border-stone-200/80 bg-white p-4 text-left hover:border-[#F5B82E] dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#E4ECE9] text-3xl dark:bg-slate-800">
-                    <span aria-hidden="true">{item.emoji}</span>
-                  </div>
+                  <MenuItemPhoto
+                    name={item.name}
+                    imageUrl={item.imageUrl}
+                    className="h-16 w-16"
+                    sizes="64px"
+                  />
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="type-label font-semibold text-[#111827] dark:text-[#FAF8F5]">

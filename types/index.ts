@@ -32,6 +32,7 @@ export interface MenuItem {
   prepMinutes: number;
   accentColor: string;
   emoji: string;
+  imageUrl?: string | null;
 }
 
 export interface StallReview {
@@ -69,6 +70,7 @@ export interface CartItem {
   quantity: number;
   notes: string;
   emoji: string;
+  imageUrl?: string | null;
 }
 
 export interface OrderItem {
@@ -96,6 +98,52 @@ export interface Order {
   updatedAt: string;
 }
 
+export interface SellerMenuItem extends MenuItem {
+  isAvailable: boolean;
+}
+
+export interface SellerMenuItemInput {
+  name: string;
+  category: Exclude<FoodCategory, 'All'>;
+  price: number;
+  description: string;
+  prepMinutes: number;
+  emoji: string;
+  isAvailable: boolean;
+  imageUrl?: string | null;
+}
+
+export interface SellerOrder {
+  id: string;
+  orderCode: string | null;
+  customerName: string;
+  status: OrderStatus;
+  paymentMethod: PaymentMethod;
+  totalAmount: number;
+  createdAt: string;
+  items: Array<{
+    id: string;
+    name: string;
+    unitPrice: number;
+    quantity: number;
+    notes: string;
+  }>;
+}
+
+export interface SellerDashboardData {
+  stall: {
+    id: string;
+    name: string;
+    isOpen: boolean;
+    location: string;
+  } | null;
+  orders: number;
+  revenue: number;
+  menuItems: number;
+  menu: SellerMenuItem[];
+  recentOrders: SellerOrder[];
+}
+
 export interface Voucher {
   id: string;
   userId: string;
@@ -104,6 +152,10 @@ export interface Voucher {
   status: 'available' | 'redeemed';
   unlockedAt: string;
 }
+
+export type SellerOrderUpdateResult =
+  | { success: true; status: OrderStatus; unlockedVoucher: Voucher | null }
+  | { success: false; reason: 'not-found' | 'invalid-transition' };
 
 export interface RedemptionRecord {
   id: string;

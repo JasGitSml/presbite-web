@@ -80,6 +80,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           quantity,
           notes: cleanNotes,
           emoji: item.emoji,
+          imageUrl: item.imageUrl,
         },
       ];
     });
@@ -109,6 +110,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         quantity,
         notes: cleanNotes,
         emoji: item.emoji,
+        imageUrl: item.imageUrl,
       },
     ]);
     setPendingConflict(null);

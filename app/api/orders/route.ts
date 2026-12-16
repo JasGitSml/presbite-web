@@ -43,20 +43,40 @@ export async function POST(req: NextRequest) {
     if (!stall) {
       return NextResponse.json({ error: 'Stall not found.' }, { status: 404 });
     }
+    if (!stall.isOpen) {
+      return NextResponse.json({ error: 'This stall is currently closed.' }, { status: 409 });
+    }
 
     const rawItems = body.items ?? [];
     if (rawItems.length === 0) {
       return NextResponse.json({ error: 'Your cart is empty.' }, { status: 400 });
     }
+    if (rawItems.length > 50) {
+      return NextResponse.json({ error: 'Your cart has too many distinct items.' }, { status: 400 });
+    }
 
-    const items: OrderItem[] = rawItems.map((item, idx) => ({
-      id: `oi-${Date.now()}-${idx}`,
-      menuItemId: item.menuItemId,
-      name: item.name,
-      price: item.price,
-      quantity: Math.max(1, item.quantity),
-      notes: item.notes ?? '',
-    }));
+    const menuItems = new Map(stall.items.map((item) => [item.id, item]));
+    const items: OrderItem[] = [];
+    for (const [idx, item] of rawItems.entries()) {
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99) {
+        return NextResponse.json({ error: 'Each item must have a valid quantity.' }, { status: 400 });
+      }
+      const menuItem = menuItems.get(item.menuItemId);
+      if (!menuItem) {
+        return NextResponse.json(
+          { error: 'One or more items are no longer available. Refresh your cart and try again.' },
+          { status: 409 }
+        );
+      }
+      items.push({
+        id: `oi-${Date.now()}-${idx}`,
+        menuItemId: menuItem.id,
+        name: menuItem.name,
+        price: menuItem.price,
+        quantity: item.quantity,
+        notes: typeof item.notes === 'string' ? item.notes.trim() : '',
+      });
+    }
 
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const serviceFee = 0;

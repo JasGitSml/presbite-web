@@ -53,9 +53,15 @@ PRESBITE is a campus food-ordering web application built for the President Unive
 
    ```env
    DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require"
+   SUPABASE_URL="https://pbamumkgsrlynpeyefdx.supabase.co"
+   SUPABASE_SERVICE_ROLE_KEY="your-server-side-service-role-key"
    ```
 
-   Keep real credentials private. Do not commit `.env` files or expose database connection strings.
+   Menu photos use a public `menu-images` Supabase Storage bucket, created automatically on the first upload. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the server environment; never prefix the service-role key with `NEXT_PUBLIC_` or commit it. Keep real credentials private. Do not commit `.env` files or expose database connection strings.
+
+Seller access is granted by an administrator from **Admin → Users & sellers**, where the seller account must also be assigned a stall. Sellers sign in with the email already registered to their account; no special email suffix grants seller access. Once assigned, a successful login opens `/seller`; its overview reads stall, order, revenue, and menu totals from the configured database. Public signup does not grant seller access.
+
+The seller dashboard can create, edit, hide, and delete menu items for the assigned stall, upload a JPEG, PNG, or WebP menu photo (up to 4 MB), open or close the stall to new orders, and advance orders from **Preparing** to **Ready for pickup** to **Completed**. Order and menu changes are limited to that seller's assigned stall. The dashboard checks for new orders every 10 seconds and shows an in-app alert; browser alerts are optional and require browser permission. Buyers can track order progress, but only sellers can change order status. Deleting a menu item keeps the item name and price snapshots in existing orders.
 
 4. Start the development server:
 
@@ -73,6 +79,12 @@ npm run lint   # Run ESLint
 npm run build  # Create a production build
 npm run start  # Start the production server
 ```
+
+## Continuous Integration
+
+GitHub Actions runs the **Presbite CI** workflow on every push, pull request targeting `main`, and manual dispatch. It uses Node.js 24 and runs `npm ci`, ESLint, the TypeScript compiler, and a production build. The project does not currently define a test script.
+
+To collect pipeline evidence, push the workflow to GitHub and wait for a successful run. Open **Actions → Presbite CI**, select that run, and capture the run summary with its commit, success status, and completed validation job. Save that screenshot as `CI_Pipeline_Evidence.png` or export it as a PDF; do not present local checks as a GitHub Actions run.
 
 ## Application Routes
 
